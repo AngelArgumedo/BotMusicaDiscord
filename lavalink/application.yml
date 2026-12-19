@@ -1,0 +1,42 @@
+server:
+  port: 2333
+  address: 0.0.0.0
+lavalink:
+  server:
+    password: ${LAVALINK_PASSWORD:youshallnotpass}
+    sources:
+      youtube: false # reemplazado por el plugin youtube-source
+      bandcamp: true
+      soundcloud: true
+      twitch: true
+      vimeo: true
+      http: true
+      local: false
+  plugins:
+    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
+    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
+      repository: "https://maven.lavalink.dev/releases"
+
+plugins:
+  youtube:
+    enabled: true
+    clients: [MUSIC, ANDROID_VR, WEB, WEBEMBEDDED, TV]
+    oauth:
+      # Primera vez: Lavalink imprime en los logs un código para autorizar con una
+      # cuenta de Google SECUNDARIA. Luego guarda el refreshToken aquí (vía env).
+      enabled: true
+      refreshToken: ${YOUTUBE_REFRESH_TOKEN:}
+  lavasrc:
+    providers:
+      - 'ytsearch:"%ISRC%"'
+      - "ytsearch:%QUERY%"
+    sources:
+      spotify: false # se activa en la fase 3
+      applemusic: false
+      deezer: false
+      youtube: false
+
+logging:
+  level:
+    root: INFO
+    lavalink: INFO
