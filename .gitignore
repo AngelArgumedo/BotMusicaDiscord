@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+lavalink/plugins/
+lavalink/logs/
+*.log
+.DS_Store
+.claude/
