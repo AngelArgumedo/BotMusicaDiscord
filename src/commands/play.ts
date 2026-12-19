@@ -1,0 +1,66 @@
+import { GuildMember, MessageFlags, SlashCommandBuilder } from "discord.js";
+import type { SearchResult } from "lavalink-client";
+import { escapeMd, trackEmbed } from "../utils/format.js";
+import type { Command } from "./types.js";
+
+export const play: Command = {
+  data: new SlashCommandBuilder()
+    .setName("play")
+    .setDescription("Reproduce una canción o playlist (URL o búsqueda)")
+    .addStringOption((o) => o.setName("busqueda").setDescription("URL o texto a buscar").setRequired(true))
+    .setContexts(0),
+  async execute(interaction) {
+    const member = interaction.member;
+    const voiceChannel = member instanceof GuildMember ? member.voice.channel : null;
+    if (!voiceChannel) {
+      await interaction.reply({ content: "Entra primero a un canal de voz.", flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    const manager = interaction.client.lavalink;
+    if (!manager.useable) {
+      await interaction.reply({ content: "El servidor de audio no está disponible ahora mismo.", flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    let player = manager.getPlayer(interaction.guildId!);
+    if (player && player.voiceChannelId !== voiceChannel.id) {
+      await interaction.reply({ content: "Ya estoy reproduciendo en otro canal de voz.", flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    await interaction.deferReply();
+
+    player ??= manager.createPlayer({
+      guildId: interaction.guildId!,
+      voiceChannelId: voiceChannel.id,
+      textChannelId: interaction.channelId,
+      selfDeaf: true,
+      volume: 80,
+    });
+    if (!player.connected) await player.connect();
+
+    const query = interaction.options.getString("busqueda", true);
+    const result = (await player.search({ query }, interaction.user)) as SearchResult;
+
+    if (result.loadType === "error" || result.loadType === "empty" || !result.tracks.length) {
+      if (!player.queue.current && !player.queue.tracks.length) await player.destroy();
+      await interaction.editReply(`No encontré resultados para **${escapeMd(query)}**.`);
+      return;
+    }
+
+    if (result.loadType === "playlist") {
+      await player.queue.add(result.tracks);
+      await interaction.editReply(
+        `📃 Añadida la playlist **${escapeMd(result.playlist?.title ?? "Playlist")}** (${result.tracks.length} canciones).`,
+      );
+    } else {
+      const track = result.tracks[0]!;
+      await player.queue.add(track);
+      const heading = player.playing || player.queue.tracks.length > 1 ? "Añadida a la cola" : "Reproduciendo";
+      await interaction.editReply({ embeds: [trackEmbed(track, heading)] });
+    }
+
+    if (!player.playing && !player.paused) await player.play();
+  },
+};

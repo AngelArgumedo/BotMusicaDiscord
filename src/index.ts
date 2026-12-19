@@ -2,6 +2,7 @@ import { Client, Events, GatewayIntentBits } from "discord.js";
 import { LavalinkManager } from "lavalink-client";
 import { config } from "./config.js";
 import { commands } from "./commands/index.js";
+import { registerPlayerEvents } from "./events/player.js";
 
 declare module "discord.js" {
   interface Client {
@@ -24,6 +25,12 @@ client.lavalink = new LavalinkManager({
   ],
   sendToShard: (guildId, payload) => client.guilds.cache.get(guildId)?.shard.send(payload),
   autoSkip: true,
+  playerOptions: {
+    defaultSearchPlatform: "ytsearch",
+    onDisconnect: { autoReconnect: true, destroyPlayer: false },
+    // Tras terminar la cola, esperar 5 min antes de salir del canal.
+    onEmptyQueue: { destroyAfterMs: 5 * 60 * 1000 },
+  },
   client: { id: config.DISCORD_CLIENT_ID, username: "BotMusica" },
 });
 
@@ -31,6 +38,8 @@ client.lavalink.nodeManager
   .on("connect", (node) => console.log(`[lavalink] nodo ${node.id} conectado`))
   .on("disconnect", (node, reason) => console.warn(`[lavalink] nodo ${node.id} desconectado`, reason))
   .on("error", (node, error) => console.error(`[lavalink] error en ${node.id}:`, error.message));
+
+registerPlayerEvents(client);
 
 client.on(Events.Raw, (d) => client.lavalink.sendRawData(d));
 
