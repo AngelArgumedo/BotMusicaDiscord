@@ -8,3 +8,4 @@ lavalink/logs/
 *.log
 .DS_Store
 .claude/
+data/

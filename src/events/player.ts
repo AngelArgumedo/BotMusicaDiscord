@@ -1,4 +1,5 @@
-import { Events, type Client } from "discord.js";
+import { Events, type Client, type Message } from "discord.js";
+import { controlsRow } from "../utils/buttons.js";
 import { trackEmbed } from "../utils/format.js";
 
 /** Mensajes en el canal de texto y limpieza cuando el canal de voz queda vacío. */
@@ -10,10 +11,25 @@ export function registerPlayerEvents(client: Client): void {
     await channel?.send(payload).catch(() => undefined);
   };
 
-  manager.on("trackStart", (player, track) => {
+  // Último mensaje "sonando ahora" por servidor, para quitarle los botones al terminar.
+  const nowPlaying = new Map<string, Message>();
+  const clearButtons = async (guildId: string) => {
+    const old = nowPlaying.get(guildId);
+    nowPlaying.delete(guildId);
+    await old?.edit({ components: [] }).catch(() => undefined);
+  };
+
+  manager.on("trackStart", async (player, track) => {
     if (!track) return;
-    void sendTo(player.textChannelId, { embeds: [trackEmbed(track, "Sonando ahora")] });
+    await clearButtons(player.guildId);
+    const channel = player.textChannelId ? getText(client, player.textChannelId) : null;
+    const msg = await channel
+      ?.send({ embeds: [trackEmbed(track, "Sonando ahora")], components: [controlsRow(player)] })
+      .catch(() => undefined);
+    if (msg) nowPlaying.set(player.guildId, msg);
   });
+
+  manager.on("playerDestroy", (player) => void clearButtons(player.guildId));
 
   manager.on("trackError", (player, track, payload) => {
     console.error(`[player ${player.guildId}] error de pista:`, payload.exception?.message);
@@ -26,6 +42,7 @@ export function registerPlayerEvents(client: Client): void {
   });
 
   manager.on("queueEnd", (player) => {
+    void clearButtons(player.guildId);
     void sendTo(player.textChannelId, "✅ La cola terminó. Me quedo unos minutos por si añades más.");
   });
 

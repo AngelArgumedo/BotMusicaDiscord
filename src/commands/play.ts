@@ -7,7 +7,9 @@ export const play: Command = {
   data: new SlashCommandBuilder()
     .setName("play")
     .setDescription("Reproduce una canción o playlist (URL o búsqueda)")
-    .addStringOption((o) => o.setName("busqueda").setDescription("URL o texto a buscar").setRequired(true))
+    .addStringOption((o) =>
+      o.setName("busqueda").setDescription("URL o texto a buscar").setRequired(true).setAutocomplete(true),
+    )
     .addStringOption((o) =>
       o
         .setName("fuente")
@@ -69,5 +71,33 @@ export const play: Command = {
     }
 
     if (!player.playing && !player.paused) await player.play();
+  },
+  async autocomplete(interaction) {
+    const focused = interaction.options.getFocused().trim();
+    // Con URLs o texto muy corto no hay nada útil que sugerir.
+    if (focused.length < 3 || /^https?:\/\//i.test(focused)) {
+      await interaction.respond(focused ? [{ name: focused.slice(0, 100), value: focused.slice(0, 100) }] : []);
+      return;
+    }
+    try {
+      const node = interaction.client.lavalink.nodeManager.leastUsedNodes()[0];
+      // Discord solo da 3 s para responder: si Lavalink tarda, devolvemos vacío.
+      const result = await Promise.race([
+        node?.search({ query: focused, source: "ytsearch" }, interaction.user),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+      ]);
+      const choices =
+        result && "tracks" in result
+          ? result.tracks.slice(0, 8).flatMap((t) => {
+              const uri = t.info.uri;
+              if (!uri || uri.length > 100) return [];
+              const name = `${t.info.title} — ${t.info.author}`.slice(0, 100);
+              return [{ name, value: uri }];
+            })
+          : [];
+      await interaction.respond(choices);
+    } catch {
+      await interaction.respond([]).catch(() => undefined);
+    }
   },
 };

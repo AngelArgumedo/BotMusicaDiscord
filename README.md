@@ -1,0 +1,35 @@
+# BotMusicaDiscord
+
+Bot de música para Discord en TypeScript (discord.js) con Lavalink v4. Reproduce YouTube y SoundCloud, y está preparado para añadir más fuentes ([docs/PROVIDERS.md](docs/PROVIDERS.md)). Plan y fases: [PLAN.md](PLAN.md).
+
+## Requisitos
+- Node 20+ y Docker.
+- Un bot en el [Developer Portal](https://discord.com/developers/applications): token y Application ID. Invítalo con los scopes `bot` y `applications.commands` y los permisos *Connect* y *Speak*.
+
+## Puesta en marcha
+```bash
+cp .env.example .env          # rellena DISCORD_TOKEN y DISCORD_CLIENT_ID
+docker compose up -d lavalink # servidor de audio
+npm install
+npm run deploy                # registra los slash commands
+npm run dev                   # bot en modo desarrollo
+```
+
+Todo en Docker (bot + Lavalink):
+```bash
+docker compose up -d --build
+```
+Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD_ID` para que aparezcan al instante en un servidor de pruebas).
+
+## Comandos
+`/play` (con autocompletado y opción `fuente`), `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/loop`, `/shuffle`, `/seek`, `/remove`, `/ping`. El mensaje de "sonando ahora" incluye botones de pausa, saltar, loop y parar.
+
+La cola se guarda en `data/sessions.json` (al cerrar y cada minuto) y se restaura al reiniciar si hay alguien escuchando.
+
+## YouTube (OAuth)
+Si YouTube bloquea tu IP, Lavalink imprime en sus logs un código para `google.com/device`. Autorízalo con una cuenta de Google **secundaria** y guarda el refresh token en `YOUTUBE_REFRESH_TOKEN`.
+
+## Notas
+- Spotify no se reproduce directamente: se leen los metadatos y el audio sale de YouTube (fase 3, pendiente).
+- Algunas pistas de SoundCloud pueden fallar por limitaciones del soporte incluido en Lavalink.
+- Nunca subas `.env`: contiene el token del bot.

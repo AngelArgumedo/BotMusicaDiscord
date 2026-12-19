@@ -2,7 +2,9 @@ import { Client, Events, GatewayIntentBits } from "discord.js";
 import { LavalinkManager } from "lavalink-client";
 import { config } from "./config.js";
 import { commands } from "./commands/index.js";
+import { registerButtonEvents } from "./events/buttons.js";
 import { registerPlayerEvents } from "./events/player.js";
+import { restoreSessions, saveSessions } from "./services/sessions.js";
 
 declare module "discord.js" {
   interface Client {
@@ -40,17 +42,27 @@ client.lavalink.nodeManager
   .on("error", (node, error) => console.error(`[lavalink] error en ${node.id}:`, error.message));
 
 registerPlayerEvents(client);
+registerButtonEvents(client);
 
 client.on(Events.Raw, (d) => client.lavalink.sendRawData(d));
 
 client.once(Events.ClientReady, async (c) => {
   await client.lavalink.init({ id: c.user.id, username: c.user.username });
   console.log(`Sesión iniciada como ${c.user.tag}`);
+
+  // Esperar a que haya un nodo conectado antes de restaurar colas.
+  for (let i = 0; i < 20 && !client.lavalink.useable; i++) await new Promise((r) => setTimeout(r, 500));
+  if (client.lavalink.useable) await restoreSessions(client);
+  setInterval(() => void saveSessions(client).catch((e) => console.error("[sessions] guardado:", e)), 60_000).unref();
 });
 
 const byName = new Map(commands.map((c) => [c.data.toJSON().name, c]));
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isAutocomplete()) {
+    await byName.get(interaction.commandName)?.autocomplete?.(interaction).catch(() => undefined);
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   const command = byName.get(interaction.commandName);
   if (!command) return;
@@ -63,5 +75,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
     else await interaction.reply(msg);
   }
 });
+
+// Cierre limpio: guardar colas, avisar a Lavalink y desconectar.
+let closing = false;
+async function shutdown(signal: string) {
+  if (closing) return;
+  closing = true;
+  console.log(`${signal} recibido, cerrando…`);
+  await saveSessions(client).catch((e) => console.error("[sessions] guardado:", e));
+  await client.destroy();
+  process.exit(0);
+}
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("unhandledRejection", (err) => console.error("unhandledRejection:", err));
 
 await client.login(config.DISCORD_TOKEN);
