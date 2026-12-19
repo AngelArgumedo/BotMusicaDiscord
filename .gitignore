@@ -9,3 +9,4 @@ lavalink/logs/
 .DS_Store
 .claude/
 data/
+lavalink.env

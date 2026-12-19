@@ -1,0 +1,70 @@
+# Despliegue en un VPS con Podman (Oracle, ARM64)
+
+Lavalink y el bot corren como **servicios de usuario de systemd** generados con Quadlet (Podman ≥ 4.4). Los dos usan red `host`; Lavalink escucha solo en `127.0.0.1:2333`, así que **no hay que abrir ningún puerto** en UFW ni en la Security List de Oracle. No hace falta Caddy: el bot solo hace conexiones de salida a Discord.
+
+Requisitos en el servidor: Podman, git y *linger* activo (`sudo loginctl enable-linger $USER`).
+
+## Primera vez
+
+```bash
+ssh oracle-server
+git clone https://github.com/AngelArgumedo/BotMusicaDiscord.git ~/BotMusicaDiscord
+cd ~/BotMusicaDiscord
+```
+
+Genera una contraseña de Lavalink y crea los dos archivos de entorno (están en `.gitignore`, nunca se suben):
+
+```bash
+PASS=$(openssl rand -hex 24)
+
+cat > lavalink.env <<EOT
+LAVALINK_PASSWORD=$PASS
+YOUTUBE_REFRESH_TOKEN=
+SPOTIFY_CLIENT_ID=
+SPOTIFY_CLIENT_SECRET=
+EOT
+
+cat > .env <<EOT
+DISCORD_TOKEN=
+DISCORD_CLIENT_ID=
+LAVALINK_PASSWORD=$PASS
+EOT
+
+chmod 600 .env lavalink.env
+nano .env        # pega DISCORD_TOKEN y DISCORD_CLIENT_ID
+```
+
+`DISCORD_GUILD_ID` no hace falta aquí: los slash commands se registran con `npm run deploy` desde tu equipo y siguen registrados aunque el bot esté en otra máquina.
+
+Despliega:
+
+```bash
+./deploy/deploy.sh
+```
+
+## YouTube desde una IP de datacenter
+Oracle es una IP de datacenter y YouTube suele bloquearla. Si `/play` falla con YouTube, usa el OAuth de `youtube-source` con una cuenta de Google **secundaria** (nunca la principal):
+
+1. Pon `oauth.enabled: true` en `lavalink/application.yml` (commit y push desde tu equipo) y vuelve a correr `./deploy/deploy.sh`.
+2. `journalctl --user -u lavalink -f` mostrará un código para `https://www.google.com/device`. Autorízalo antes de que caduque.
+3. Lavalink imprimirá el *refresh token*. Cópialo a `YOUTUBE_REFRESH_TOKEN=` en `lavalink.env` y reinicia: `systemctl --user restart lavalink`.
+
+## Actualizar
+```bash
+ssh oracle-server 'cd ~/BotMusicaDiscord && ./deploy/deploy.sh'
+```
+
+## Operación diaria
+```bash
+systemctl --user status lavalink botmusica
+journalctl --user -u botmusica -f
+journalctl --user -u lavalink -f
+systemctl --user restart botmusica
+systemctl --user stop botmusica lavalink     # parar todo
+```
+
+## Importante
+- **Una sola instancia por token.** Antes de arrancar en el servidor, para el bot de tu Mac (`npm run dev`, `docker compose down`). Dos instancias con el mismo token se pisan.
+- El repo es público: no pongas secretos en archivos versionados. Si el token se filtra, resetéalo en el Developer Portal.
+- La cola guardada vive en `~/BotMusicaDiscord/data/sessions.json`.
+- Si cambias `lavalink/application.yml` basta `./deploy/deploy.sh` (reinicia ambos servicios).
