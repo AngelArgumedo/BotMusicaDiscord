@@ -1,6 +1,6 @@
 import { GuildMember, MessageFlags, SlashCommandBuilder } from "discord.js";
-import type { SearchResult } from "lavalink-client";
 import { escapeMd, trackEmbed } from "../utils/format.js";
+import { listProviders, pickProvider } from "../providers/registry.js";
 import type { Command } from "./types.js";
 
 export const play: Command = {
@@ -8,6 +8,12 @@ export const play: Command = {
     .setName("play")
     .setDescription("Reproduce una canción o playlist (URL o búsqueda)")
     .addStringOption((o) => o.setName("busqueda").setDescription("URL o texto a buscar").setRequired(true))
+    .addStringOption((o) =>
+      o
+        .setName("fuente")
+        .setDescription("Dónde buscar (por defecto: según la URL, o YouTube)")
+        .addChoices(...listProviders().map((p) => ({ name: p.label, value: p.id }))),
+    )
     .setContexts(0),
   async execute(interaction) {
     const member = interaction.member;
@@ -41,7 +47,8 @@ export const play: Command = {
     if (!player.connected) await player.connect();
 
     const query = interaction.options.getString("busqueda", true);
-    const result = (await player.search({ query }, interaction.user)) as SearchResult;
+    const provider = pickProvider(query, interaction.options.getString("fuente"));
+    const result = await provider.resolve(player, query, interaction.user);
 
     if (result.loadType === "error" || result.loadType === "empty" || !result.tracks.length) {
       if (!player.queue.current && !player.queue.tracks.length) await player.destroy();
