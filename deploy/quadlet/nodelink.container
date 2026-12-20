@@ -1,0 +1,38 @@
+# NodeLink (https://github.com/PerformanC/NodeLink): servidor de audio compatible con el
+# protocolo Lavalink v4, con recepción de voz, mezclador de capas y ducking.
+# PRUEBA en la rama feature/voz-nodelink: corre junto a Lavalink, sin sustituirlo.
+[Unit]
+Description=NodeLink (prueba: voz entrante, mezcla y ducking)
+After=network-online.target ytcipher.service
+Wants=network-online.target ytcipher.service
+
+[Container]
+Image=ghcr.io/performanc/nodelink:latest
+ContainerName=nodelink
+Network=host
+
+# Solo accesible desde el propio servidor (puerto 3000).
+Environment=NODELINK_SERVER_HOST=127.0.0.1
+Environment=NODELINK_SERVER_PORT=3000
+Environment=NODELINK_CLUSTER_WORKERS=2
+Environment=NODELINK_LOGGING_LEVEL=info
+
+# Audio entrante: PCM s16le por usuario, para poder transcribirlo.
+Environment=NODELINK_PLAYBACK_VOICERECEIVE_ENABLED=true
+Environment=NODELINK_PLAYBACK_VOICERECEIVE_FORMAT=pcm_s16le
+
+# Cifrado de YouTube: el yt-cipher local, no la instancia pública por defecto.
+Environment=NODELINK_SOURCES_YOUTUBE_CIPHER_URL=http://127.0.0.1:8001
+# Sin endpoint externo de tokens de Spotify (usa nuestras credenciales).
+Environment=NODELINK_SOURCES_SPOTIFY_EXTERNALAUTHURL=
+
+# NODELINK_SERVER_PASSWORD, credenciales de Spotify, token de cifrado y OAuth de YouTube
+EnvironmentFile=%h/BotMusicaDiscord/nodelink.env
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
