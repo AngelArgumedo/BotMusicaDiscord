@@ -93,3 +93,6 @@ pueda reproducir (HTTP) o a una búsqueda equivalente.
 - Aplicación de Discord + token del bot + invitación con scopes `bot` y `applications.commands`, permisos Connect/Speak.
 - App de Spotify (developer.spotify.com) para Client ID/Secret.
 - Docker (o Java 17+) para Lavalink; Node 20+.
+
+## Siguiente etapa: Kate con voz
+Fases 1 a 5 completadas y desplegadas. El plan para hablarle a Kate, que responda hablando y controle la música por voz (reutilizando el servidor de [AFORLIN](https://github.com/AngelArgumedo/ia-assistente-pro)) está en [docs/PLAN-VOZ.md](docs/PLAN-VOZ.md). Pendientes de mantenimiento: [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
