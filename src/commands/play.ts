@@ -54,7 +54,13 @@ export const play: Command = {
 
     if (result.loadType === "error" || result.loadType === "empty" || !result.tracks.length) {
       if (!player.queue.current && !player.queue.tracks.length) await player.destroy();
-      await interaction.editReply(`No encontré resultados para **${escapeMd(query)}**.`);
+      const shown = /^https?:\/\//i.test(query) ? `<${query}>` : `**${escapeMd(query)}**`;
+      if (result.loadType === "error") {
+        console.error(`[play] error al cargar "${query}":`, result.exception?.message);
+        await interaction.editReply(`⚠️ No pude cargar ${shown}. Puede ser un video no disponible o un fallo temporal de la fuente.`);
+      } else {
+        await interaction.editReply(`No encontré resultados para ${shown}.`);
+      }
       return;
     }
 

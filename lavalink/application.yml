@@ -20,7 +20,7 @@ lavalink:
 plugins:
   youtube:
     enabled: true
-    clients: [MUSIC, ANDROID_VR, WEB, WEBEMBEDDED, TV]
+    clients: [MUSIC, TVHTML5_SIMPLY, ANDROID_VR, WEB, WEBEMBEDDED, TV]
     oauth:
       # Primera vez: Lavalink imprime en los logs un código para autorizar con una
       # cuenta de Google SECUNDARIA. Luego guarda el refreshToken aquí (vía env).
