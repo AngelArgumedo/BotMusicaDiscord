@@ -21,6 +21,12 @@ Environment=NODELINK_LOGGING_LEVEL=info
 Environment=NODELINK_PLAYBACK_VOICERECEIVE_ENABLED=true
 Environment=NODELINK_PLAYBACK_VOICERECEIVE_FORMAT=pcm_s16le
 
+# Ducking: la música baja a 30 % (fundido de 300 ms) mientras alguien habla en el canal.
+Environment=NODELINK_PLAYBACK_AUDIO_FADING_ENABLED=true
+Environment=NODELINK_PLAYBACK_AUDIO_FADING_DUCKING_ENABLED=true
+Environment=NODELINK_PLAYBACK_AUDIO_FADING_DUCKING_DURATION=300
+Environment=NODELINK_PLAYBACK_AUDIO_FADING_DUCKING_TARGETVOLUME=0.3
+
 # Cifrado de YouTube: el yt-cipher local, no la instancia pública por defecto.
 Environment=NODELINK_SOURCES_YOUTUBE_CIPHER_URL=http://127.0.0.1:8001
 # Sin endpoint externo de tokens de Spotify (usa nuestras credenciales).
