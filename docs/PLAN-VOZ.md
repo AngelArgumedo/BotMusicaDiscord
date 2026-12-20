@@ -8,7 +8,7 @@ Objetivo: hablarle a Kate en un canal de voz ("Kate, pon tal canción", "Kate, s
 
 ## 1. Arquitectura: dos caminos
 
-### Opción A — un solo bot con NodeLink (preferida, requiere un spike)
+### Opción A — un solo bot con NodeLink (ELEGIDA: el spike 6.1 pasó las tres pruebas)
 Lavalink no puede recibir voz ni mezclar capas de audio. **[NodeLink](https://github.com/PerformanC/NodeLink)** es un servidor de audio en Node.js que habla el protocolo Lavalink v4 y añade justo lo que hace falta (según su README y su código fuente):
 - **Recepción de voz:** manda por WebSocket frames binarios por usuario (`guildId`, `userId`, `ssrc`, `timestamp`) en Opus o PCM s16le.
 - **Mezclador de capas:** la API `…/players/{id}/mix` añade audio por encima de lo que suena, así que la voz de Kate (el TTS) puede sonar *encima* de la música sin cortarla.
@@ -64,12 +64,22 @@ Canal de voz de Discord
 - [ ] Acceso al repo privado desde el servidor Oracle (llave de despliegue de solo lectura en GitHub) para construir la imagen de AFORLIN allí.
 - [ ] Decidir el nombre de la personalidad (ver "Decisiones abiertas").
 
-### 6.1 — Spike de arquitectura (decide A o B)
-NodeLink se instala **junto a** Lavalink (otro puerto, otro servicio); Lavalink no se toca hasta que A demuestre que funciona. En el servidor Oracle y con tres pruebas, cada una con resultado medido:
-1. **YouTube y Spotify:** ¿cargan y *suenan* desde la IP de Oracle? (el mismo test que nos dio problemas con Lavalink).
-2. **Recepción de voz:** ¿llegan frames de un usuario y el audio es inteligible? Esto confirma además que la recepción funciona con el cifrado de voz de Discord (DAVE), algo que no está verificado.
-3. **Mezclador + ducking:** ¿un mp3 (TTS) suena por encima de la música y la música baja y vuelve?
-Si las tres pasan → opción A. Si falla la 1 o la 2 → opción B (dos bots) con una prueba de recepción con `@discordjs/voice`.
+### 6.1 — Spike de arquitectura (decide A o B) — HECHO, resultado: opción A
+NodeLink se instaló **junto a** Lavalink (puerto 3000, solo loopback, unidad `nodelink.container`); Lavalink y el bot estable no se tocaron. Se probó con un bot aparte (`src/spike/nodelink-spike.ts`, comando `/spike`, rama `feature/voz-nodelink`).
+
+| Prueba | Resultado |
+|---|---|
+| 1. YouTube desde la IP de Oracle | **Pasa**, con arranque de ~1,2 s tras ajustar la cadena de clientes (ver "Lecciones"). Spotify solo se probó cargando metadatos, no audible |
+| 2. Recepción de voz | **Pasa.** 400 paquetes PCM de 48 kHz estéreo; voz inteligible "perfectamente" incluso con una tele de fondo. El cifrado DAVE no impide recibir |
+| 3. Mezclador | **Pasa.** Una capa suena encima de la música; con ducking hecho por el bot (música a 25 % y vuelta al terminar) se oye clara. Métricas durante la mezcla: 0 fotogramas perdidos, CPU de NodeLink 1–2 % |
+
+Lecciones que cambian cómo se integra:
+- **La voz entrante no va por el WebSocket de sesión.** Hay que abrir un socket por servidor: `/v4/websocket/voice/<guildId>` (con `Authorization`, `User-Id`, `Client-Name`). Formato del frame: `[op u8][formato u8][guildLen u8][guildId][userLen u8][userId][ssrc u32][timestamp u32][payload]`; el bot debe entrar con `self_deaf:false`.
+- **Las variables de entorno `NODELINK_*` se ignoran si el valor por defecto es `null`** (p. ej. `sources.youtube.cipher.token`). Esas claves van en un `config.js` montado en `/app/config.js` (lo genera `deploy/spike-nodelink.sh`; secreto, fuera de git). NodeLink lo reescribe al arrancar, por eso se monta con escritura.
+- **Cadena de clientes de YouTube:** con la lista por defecto, `AndroidVR_OAUTH` (no obtiene token) y `VisionOs` (pide login) hacían esperar ~16 s, más que el timeout de 6 s del clúster, que **reintentaba el comando** y duplicaba capas de mezcla (se oían con eco). Solución: `NODELINK_SOURCES_YOUTUBE_CLIENTS_PLAYBACK/RESOLVE=TV_DOWN,TV,TVCast,WebEmbedded`. No subir el timeout: sería tapar el síntoma.
+- **Una capa de mezcla vive dentro del flujo de la pista principal** (`FlowController`): cuando la pista principal termina, NodeLink borra las capas (`clearLayers('MAIN_ENDED')`), sea cual sea `autoCleanup`. Ver la regla en 6.5.
+- `MixEndedEvent` llega al terminar cada capa; es la señal para devolver el volumen de la música.
+- Pendiente de comprobar: si el volumen general del reproductor afecta también a la capa. En la última prueba la voz se oyó clara con la música a 25 %.
 
 ### 6.2 — Eco de voz con AFORLIN (sin palabra clave)
 Un usuario habla → WAV al `/ws/turn` → mp3 de vuelta → Kate Voz lo reproduce en el canal. Sin música todavía, sin wake word, solo para usuarios autorizados.
@@ -91,7 +101,13 @@ AFORLIN hoy solo conversa. Se añade *tool calling* al LLM (comprobar que la API
 - Los nombres de canciones son la parte difícil del STT (español + inglés + títulos raros). Se mide la tasa de aciertos con un banco de frases reales y se pasan los títulos de la cola como `KEYTERMS` dinámicos si el STT lo soporta.
 
 ### 6.5 — Convivencia con la música
-- Opción A: ducking y capa de mezcla de NodeLink (o pausa y reanuda, a elegir). Opción B: bajar el volumen de la música por la API de Lavalink. En ambos casos, restaurar al terminar.
+- Opción A (elegida): Kate habla como **capa de mezcla** y el bot hace el ducking él mismo (volumen del reproductor a ~25 % en un fundido de ~0,35 s, y de vuelta al llegar `MixEndedEvent`; si la capa falla al empezar, restaurar). Si hay varias capas a la vez, bajar con la primera y subir con la última. El ducking automático de NodeLink (por voz entrante) no se usa: con amigos hablando mucho bajaría la música todo el rato.
+- **Regla de voz y música (la capa muere con la pista principal):**
+  1. Hay música y a la canción le queda más que el mp3 → capa + ducking.
+  2. Hay música pero la canción acaba a mitad de frase → **transferencia al vuelo**: al llegar `TrackEndEvent` con una capa de voz activa, el bot pone el mp3 como pista principal con `position` = lo que ya sonó, y la cola sigue cuando termina. Sin esperas visibles; hay un microcorte (a medir).
+  3. No hay música → el mp3 suena como pista principal, sin mezcla.
+  El mp3 debe estar en una URL legible por NodeLink con soporte de posición (el propio bot puede servirlo en local).
+- Opción B (descartada): bajar el volumen de la música por la API de Lavalink.
 - Barge-in: si alguien habla mientras Kate responde, enviar `callar` y cortar el audio.
 - **Riesgo de eco:** si alguien oye la música por altavoces, su micrófono la capta y llega al STT. Mitigaciones: palabra clave obligatoria, reducción de ruido del propio Discord, bajar la música al detectar voz.
 
@@ -123,7 +139,8 @@ AFORLIN hoy solo conversa. Se añade *tool calling* al LLM (comprobar que la API
 ## 4. Riesgos
 | Riesgo | Mitigación |
 |---|---|
-| La recepción de voz falla por el cifrado de Discord | Es la fase 6.1; se descubre antes de invertir más |
+| La recepción de voz falla por el cifrado de Discord | Descartado en el spike 6.1: la voz llega y es inteligible |
+| La canción termina mientras Kate habla (la capa se corta) | Transferencia al vuelo del mp3 a pista principal (6.5); medir el microcorte |
 | Coste de STT con muchas frases | Opt-in, palabra clave, filtro local, límites por usuario |
 | Latencia sobre 2 s en Discord | Medir cada etapa (6.2); STT por WebSocket (−280 ms, ya probado en AFORLIN) |
 | Nombres de canciones mal transcritos | Banco de pruebas, keyterms dinámicos, el LLM normaliza |
@@ -133,7 +150,7 @@ AFORLIN hoy solo conversa. Se añade *tool calling* al LLM (comprobar que la API
 
 ## 5. Decisiones abiertas
 1. **Nombres:** ¿la personalidad se llama Kate (la del bot) o conserva AFORLIN? (Con la opción B, ¿el bot de voz se llama "Kate Voz"?)
-   - **Música mientras habla:** ¿se baja el volumen (ducking) o se pausa del todo?
+   - **Música mientras habla:** RESUELTO: se baja el volumen (ducking por el bot, ver 6.5).
 2. **Dónde vive AFORLIN:** ¿en el servidor Oracle, o sigue en tu máquina mientras se prueba (el bot conectaría por red)?
 3. **Quién puede usar la voz:** ¿solo tú y amigos con `/voz activar`, o cualquiera del servidor?
 4. **STT:** REST (530 ms) por ahora o WebSocket (~250 ms) desde el principio.

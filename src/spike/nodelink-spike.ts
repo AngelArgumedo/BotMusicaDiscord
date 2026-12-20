@@ -61,11 +61,40 @@ function connectNodeLink(userId: string): Promise<void> {
         log(`[nodelink] sesión ${sessionId}`);
         resolve();
       } else if (msg.op === "event") {
+        if (msg.type === "MixEndedEvent") onMixEnded();
         log(`[nodelink] evento ${msg.type}`, msg.type?.includes("Exception") ? JSON.stringify(msg).slice(0, 300) : "");
       }
     });
     ws.on("close", (code) => log(`[nodelink] WebSocket cerrado (${code})`));
   });
+}
+
+// ------------------------------------------------------------ ducking ------
+// Mientras suena una capa de mezcla (la voz de Kate) se baja la música a DUCK_FACTOR de su volumen
+// y, cuando la última capa termina (MixEndedEvent), se restaura. Los cambios de volumen son
+// graduales para que no suene a corte.
+const DUCK_FACTOR = 0.25;
+let musicVolume = 80; // volumen "normal" de la música (lo que pide el usuario)
+let activeMixes = 0;
+let currentVolume = 80; // lo último que le mandamos al reproductor
+
+async function rampVolume(to: number, ms = 350) {
+  const from = currentVolume;
+  const steps = 5;
+  for (let k = 1; k <= steps; k++) {
+    const v = Math.round(from + ((to - from) * k) / steps);
+    await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { volume: v }).catch(() => undefined);
+    currentVolume = v;
+    await new Promise((r) => setTimeout(r, ms / steps));
+  }
+}
+
+function onMixEnded() {
+  activeMixes = Math.max(0, activeMixes - 1);
+  if (activeMixes === 0) {
+    log(`[ducking] la voz terminó: música de vuelta a ${musicVolume}`);
+    void rampVolume(musicVolume);
+  }
 }
 
 // La voz entrante NO viaja por el WebSocket de sesión: NodeLink la entrega por un
@@ -235,15 +264,28 @@ client.on(Events.InteractionCreate, async (i) => {
       await i.editReply(`Entrando a <#${ch}> (sin ensordecer, para poder escuchar)…`);
     } else if (sub === "musica") {
       const t = await resolveTrack(i.options.getString("consulta", true));
-      await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { track: { encoded: t.encoded }, volume: 80 });
+      await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { track: { encoded: t.encoded }, volume: musicVolume });
+      currentVolume = musicVolume;
       await i.editReply(`▶️ **${t.title}** (${t.source}). ¿Suena de verdad?`);
     } else if (sub === "mezclar") {
       const t = await resolveTrack(i.options.getString("consulta", true));
-      const r = await api<{ id: string }>("POST", `/v4/sessions/${sessionId}/players/${GUILD_ID}/mix`, { track: { encoded: t.encoded }, volume: 1.0 });
-      await i.editReply(`🎚️ Capa de mezcla \`${r.id}\`: **${t.title}** debería oírse encima de la música.`);
+      // Bajar la música ANTES de que entre la capa; si la capa falla, se restaura.
+      activeMixes++;
+      if (activeMixes === 1) await rampVolume(Math.round(musicVolume * DUCK_FACTOR));
+      try {
+        const r = await api<{ id: string }>("POST", `/v4/sessions/${sessionId}/players/${GUILD_ID}/mix`, { track: { encoded: t.encoded }, volume: 1.0 });
+        await i.editReply(`🎚️ Capa \`${r.id}\`: **${t.title}** sobre la música (bajada a ${Math.round(musicVolume * DUCK_FACTOR)}; vuelve a ${musicVolume} al terminar).`);
+      } catch (e) {
+        onMixEnded(); // la capa no llegó a empezar: devolver el volumen
+        throw e;
+      }
     } else if (sub === "volumen") {
       const n = i.options.getInteger("nivel", true);
-      await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { volume: n });
+      musicVolume = n;
+      if (activeMixes === 0) {
+        await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { volume: n });
+        currentVolume = n;
+      }
       await i.editReply(`🔊 Volumen ${n}`);
     } else if (sub === "escuchar") {
       listening = !listening;
