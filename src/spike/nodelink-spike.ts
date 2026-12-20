@@ -68,6 +68,24 @@ function connectNodeLink(userId: string): Promise<void> {
   });
 }
 
+// La voz entrante NO viaja por el WebSocket de sesión: NodeLink la entrega por un
+// WebSocket aparte, /v4/websocket/voice/<guildId>, que hay que abrir por servidor.
+let voiceWs: WebSocket | null = null;
+function openVoiceSocket(userId: string) {
+  voiceWs?.close();
+  voiceWs = new WebSocket(`${NODELINK.replace(/^http/, "ws")}/v4/websocket/voice/${GUILD_ID}`, {
+    headers: { Authorization: PASSWORD, "User-Id": userId, "Client-Name": "kate-spike/0.1" },
+  });
+  voiceWs.on("open", () => log("[voz] socket de voz abierto"));
+  voiceWs.on("error", (e) => log("[voz] error del socket de voz:", (e as Error).message));
+  voiceWs.on("unexpected-response", (_req, res) => log(`[voz] el servidor rechazó el socket de voz: HTTP ${res.statusCode}`));
+  voiceWs.on("message", (data: Buffer, isBinary: boolean) => {
+    if (isBinary) onVoiceFrame(data);
+    else log("[voz] mensaje de texto:", data.toString().slice(0, 200));
+  });
+  voiceWs.on("close", (code) => log(`[voz] socket de voz cerrado (${code})`));
+}
+
 interface LoadResult {
   loadType: string;
   data: any;
@@ -229,6 +247,11 @@ client.on(Events.InteractionCreate, async (i) => {
       await i.editReply(`🔊 Volumen ${n}`);
     } else if (sub === "escuchar") {
       listening = !listening;
+      if (listening) openVoiceSocket(i.client.user.id);
+      else {
+        voiceWs?.close();
+        voiceWs = null;
+      }
       await i.editReply(listening ? "👂 Escuchando: cada frase se guarda en `spike-out/`." : "Dejé de guardar audio.");
       log(`[voz] escuchar = ${listening} (frames vistos hasta ahora: ${framesSeen})`);
     } else if (sub === "salir") {
@@ -255,6 +278,7 @@ async function shutdown() {
   log("Cerrando…");
   if (commandId) await rest.delete(Routes.applicationGuildCommand(CLIENT_ID, GUILD_ID, commandId)).catch(() => undefined);
   ws?.close();
+  voiceWs?.close();
   await client.destroy();
   process.exit(0);
 }
