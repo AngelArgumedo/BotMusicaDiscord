@@ -14,7 +14,8 @@ lavalink:
       local: false
   plugins:
     # Snapshot fijado a un commit: trae el arreglo del User-Agent del cliente TV (#233) y del
-    # cifrado remoto, aún sin publicar. Volver a una versión estable cuando salga una > 1.18.2.
+    # cifrado remoto, aún sin publicar. Volver a una versión estable cuando salga una > 1.18.2
+    # (ver docs/MAINTENANCE.md).
     - dependency: "dev.lavalink.youtube:youtube-plugin:2be8e542d3f6f178e048dca565892684c2e40177"
       repository: "https://maven.lavalink.dev/snapshots"
       snapshot: true

@@ -15,7 +15,7 @@ npm run deploy                # registra los slash commands
 npm run dev                   # bot en modo desarrollo
 ```
 
-Despliegue en un VPS con Podman: [docs/DEPLOY.md](docs/DEPLOY.md).
+Despliegue en un VPS con Podman: [docs/DEPLOY.md](docs/DEPLOY.md). Pendientes y mantenimiento: [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
 
 Todo en Docker (bot + Lavalink):
 ```bash
