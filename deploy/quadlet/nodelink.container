@@ -32,6 +32,9 @@ Environment=NODELINK_SOURCES_YOUTUBE_CIPHER_URL=http://127.0.0.1:8001
 # Sin endpoint externo de tokens de Spotify (usa nuestras credenciales).
 Environment=NODELINK_SOURCES_SPOTIFY_EXTERNALAUTHURL=
 
+# Token del cipher (NodeLink no lo lee de una variable de entorno); lo genera spike-nodelink.sh.
+Volume=%h/BotMusicaDiscord/nodelink-config.js:/app/config.js
+
 # NODELINK_SERVER_PASSWORD, credenciales de Spotify, token de cifrado y OAuth de YouTube
 EnvironmentFile=%h/BotMusicaDiscord/nodelink.env
 

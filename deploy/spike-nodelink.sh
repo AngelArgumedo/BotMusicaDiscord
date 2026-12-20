@@ -26,6 +26,20 @@ if [ ! -f nodelink.env ]; then
 fi
 chmod 600 nodelink.env
 
+# NodeLink ignora la variable de entorno del token del cipher (su valor por defecto es null),
+# así que lo pasamos por un config.js propio. Contiene un secreto: 600 y fuera de git.
+# NodeLink reescribe este archivo con la configuración completa, por eso se monta con escritura.
+echo "→ Generando nodelink-config.js"
+(
+  umask 077
+  cat > nodelink-config.js <<EOCFG
+export default {
+  sources: { youtube: { cipher: { token: '$(get cipher.env API_TOKEN)' } } }
+}
+EOCFG
+)
+chmod 600 nodelink-config.js
+
 echo "→ Instalando unidad Quadlet"
 mkdir -p "$HOME/.config/containers/systemd"
 cp deploy/quadlet/nodelink.container "$HOME/.config/containers/systemd/"

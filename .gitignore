@@ -12,4 +12,5 @@ data/
 lavalink.env
 cipher.env
 nodelink.env
+nodelink-config.js
 spike-out/
