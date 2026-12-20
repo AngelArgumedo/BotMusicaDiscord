@@ -2,8 +2,8 @@
 # Genera el servicio de usuario `lavalink.service`.
 [Unit]
 Description=Lavalink (servidor de audio del bot de música)
-After=network-online.target
-Wants=network-online.target
+After=network-online.target ytcipher.service
+Wants=network-online.target ytcipher.service
 
 [Container]
 Image=ghcr.io/lavalink-devs/lavalink:4

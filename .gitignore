@@ -10,3 +10,4 @@ lavalink/logs/
 .claude/
 data/
 lavalink.env
+cipher.env

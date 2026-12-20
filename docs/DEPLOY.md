@@ -43,6 +43,9 @@ Despliega:
 ./deploy/deploy.sh
 ```
 
+## Servidor de cifrado (yt-cipher)
+YouTube cambia a menudo el script de su reproductor y el plugin falla con `Must find sig function from script`. Por eso se despliega un tercer servicio, [yt-cipher](https://github.com/kikkia/yt-cipher), que resuelve las firmas. Escucha solo en `127.0.0.1:8001` y `deploy.sh` genera su clave (`CIPHER_PASSWORD` en `lavalink.env` y `cipher.env`); no tienes que hacer nada.
+
 ## YouTube desde una IP de datacenter
 Oracle es una IP de datacenter y YouTube suele bloquearla. Si `/play` falla con YouTube, usa el OAuth de `youtube-source` con una cuenta de Google **secundaria** (nunca la principal):
 

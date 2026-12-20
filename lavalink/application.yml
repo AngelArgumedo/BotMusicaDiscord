@@ -21,6 +21,11 @@ plugins:
   youtube:
     enabled: true
     clients: [MUSIC, TVHTML5_SIMPLY, ANDROID_VR, WEB, WEBEMBEDDED, TV]
+    # Servidor de cifrado remoto (yt-cipher): evita "Must find sig function from script".
+    remoteCipher:
+      url: ${CIPHER_URL:http://127.0.0.1:8001}
+      password: ${CIPHER_PASSWORD:}
+      userAgent: "botmusica"
     oauth:
       # Primera vez: Lavalink imprime en los logs un código para autorizar con una
       # cuenta de Google SECUNDARIA. Luego guarda el refreshToken aquí (vía env).

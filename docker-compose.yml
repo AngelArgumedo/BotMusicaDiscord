@@ -1,5 +1,16 @@
 services:
+  ytcipher:
+    image: ghcr.io/kikkia/yt-cipher:master
+    container_name: ytcipher
+    restart: unless-stopped
+    environment:
+      - OVERRIDE_PLAYER_VARIANT=IAS
+      - OVERRIDE_SCRIPT_VARIANT=IAS
+      - API_TOKEN=${CIPHER_PASSWORD:-}
+
   lavalink:
+    depends_on:
+      - ytcipher
     image: ghcr.io/lavalink-devs/lavalink:4
     container_name: lavalink
     restart: unless-stopped
@@ -7,6 +18,8 @@ services:
       - _JAVA_OPTIONS=-Xmx1G
       - LAVALINK_PASSWORD=${LAVALINK_PASSWORD:-youshallnotpass}
       - YOUTUBE_REFRESH_TOKEN=${YOUTUBE_REFRESH_TOKEN:-}
+      - CIPHER_URL=http://ytcipher:8001
+      - CIPHER_PASSWORD=${CIPHER_PASSWORD:-}
       - SPOTIFY_ENABLED=${SPOTIFY_ENABLED:-false}
       - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID:-}
       - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET:-}

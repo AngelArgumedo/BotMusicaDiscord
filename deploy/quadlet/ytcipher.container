@@ -1,0 +1,27 @@
+# Servidor de cifrado remoto para youtube-source (https://github.com/kikkia/yt-cipher).
+# Resuelve la firma de los streams de YouTube cuando el plugin no puede hacerlo solo.
+[Unit]
+Description=yt-cipher (descifrado de firmas de YouTube para Lavalink)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/kikkia/yt-cipher:master
+ContainerName=ytcipher
+Network=host
+# Solo accesible desde el propio servidor.
+Environment=HOST=127.0.0.1
+Environment=PORT=8001
+# Recomendado por el autor: solo las variantes IAS funcionan de forma consistente.
+Environment=OVERRIDE_PLAYER_VARIANT=IAS
+Environment=OVERRIDE_SCRIPT_VARIANT=IAS
+# API_TOKEN (misma clave que CIPHER_PASSWORD en lavalink.env; la genera deploy.sh)
+EnvironmentFile=%h/BotMusicaDiscord/cipher.env
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
