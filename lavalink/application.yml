@@ -31,10 +31,16 @@ plugins:
       - 'ytsearch:"%ISRC%"'
       - "ytsearch:%QUERY%"
     sources:
-      spotify: false # se activa en la fase 3
+      spotify: ${SPOTIFY_ENABLED:false} # poner SPOTIFY_ENABLED=true junto con las credenciales
       applemusic: false
       deezer: false
       youtube: false
+    spotify:
+      clientId: ${SPOTIFY_CLIENT_ID:}
+      clientSecret: ${SPOTIFY_CLIENT_SECRET:}
+      countryCode: "US"
+      playlistLoadLimit: 6 # páginas de 100 canciones
+      albumLoadLimit: 6 # páginas de 50 canciones
 
 logging:
   level:

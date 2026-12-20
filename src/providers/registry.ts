@@ -44,5 +44,13 @@ registerProvider(
     searchSource: "scsearch",
   }),
 );
-// Fase 3 (Spotify): registerProvider(lavalinkProvider({ id: "spotify", label: "Spotify",
-//   hosts: ["open.spotify.com"], searchSource: "spsearch" }));
+// Spotify: LavaSrc lee los metadatos (título/artista) y busca el audio en YouTube.
+// Requiere SPOTIFY_ENABLED=true y credenciales en la config de Lavalink.
+registerProvider(
+  lavalinkProvider({
+    id: "spotify",
+    label: "Spotify",
+    hosts: ["open.spotify.com", "spotify.link"],
+    searchSource: "spsearch",
+  }),
+);

@@ -32,6 +32,6 @@ La cola se guarda en `data/sessions.json` (al cerrar y cada minuto) y se restaur
 Si YouTube bloquea tu IP, Lavalink imprime en sus logs un código para `google.com/device`. Autorízalo con una cuenta de Google **secundaria** y guarda el refresh token en `YOUTUBE_REFRESH_TOKEN`.
 
 ## Notas
-- Spotify no se reproduce directamente: se leen los metadatos y el audio sale de YouTube (fase 3, pendiente).
+- Spotify no se reproduce directamente: se leen los metadatos (LavaSrc) y el audio sale de YouTube. Activa `SPOTIFY_ENABLED=true` y pon las credenciales de una app de developer.spotify.com.
 - Algunas pistas de SoundCloud pueden fallar por limitaciones del soporte incluido en Lavalink.
 - Nunca subas `.env`: contiene el token del bot.
