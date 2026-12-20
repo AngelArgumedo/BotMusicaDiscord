@@ -17,11 +17,12 @@ Environment=NODELINK_SERVER_PORT=3000
 Environment=NODELINK_CLUSTER_WORKERS=2
 Environment=NODELINK_LOGGING_LEVEL=info
 
-# Resolver YouTube desde una IP de datacenter tarda ~15 s (cadena de clientes). Con el timeout por
-# defecto (6 s) el clúster reintenta el comando y, p. ej., una capa de mezcla se inicia DOS veces
-# (suena con eco). Se sube para que el reintento no salte mientras YouTube resuelve.
-Environment=NODELINK_CLUSTER_COMMANDTIMEOUT=45000
-Environment=NODELINK_CLUSTER_TIMEOUTS_HEAVYMS=45000
+# Clientes de YouTube: solo los que funcionan desde una IP de datacenter. Con la lista por defecto,
+# AndroidVR_OAUTH (sin token de acceso) y VisionOs (pide login) hacían esperar ~15 s antes de dar
+# con uno válido; esa espera superaba el timeout del clúster (6 s), que reintentaba el comando
+# (una capa de mezcla se iniciaba DOS veces y sonaba con eco).
+Environment=NODELINK_SOURCES_YOUTUBE_CLIENTS_PLAYBACK=TV_DOWN,TV,TVCast,WebEmbedded
+Environment=NODELINK_SOURCES_YOUTUBE_CLIENTS_RESOLVE=TV_DOWN,TV,TVCast,WebEmbedded
 
 # Audio entrante: PCM s16le por usuario, para poder transcribirlo.
 Environment=NODELINK_PLAYBACK_VOICERECEIVE_ENABLED=true
