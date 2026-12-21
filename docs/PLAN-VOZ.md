@@ -148,9 +148,20 @@ AFORLIN hoy solo conversa. Se añade *tool calling* al LLM (comprobar que la API
 | Privacidad | Opt-in, aviso en el servidor, no guardar audio |
 | Dos bots en el canal confunden | Nombres claros ("Kate" y "Kate Voz"), Kate Voz solo habla cuando se le habla |
 
-## 5. Decisiones abiertas
-1. **Nombres:** ¿la personalidad se llama Kate (la del bot) o conserva AFORLIN? (Con la opción B, ¿el bot de voz se llama "Kate Voz"?)
-   - **Música mientras habla:** RESUELTO: se baja el volumen (ducking por el bot, ver 6.5).
-2. **Dónde vive AFORLIN:** ¿en el servidor Oracle, o sigue en tu máquina mientras se prueba (el bot conectaría por red)?
-3. **Quién puede usar la voz:** ¿solo tú y amigos con `/voz activar`, o cualquiera del servidor?
-4. **STT:** REST (530 ms) por ahora o WebSocket (~250 ms) desde el principio.
+## 5. Decisiones
+Tomadas (2026-12-21):
+1. **Nombre:** la personalidad es **Kate**; no se usa "AFORLIN" de cara al usuario.
+2. **Dónde vive:** en el servidor de Oracle.
+3. **Quién puede usar la voz:** cualquiera del servidor de Discord (servidor cerrado, solo conocidos). Kate avisa en el canal cuando empieza a escuchar.
+4. **Música mientras habla:** se baja el volumen (ducking hecho por el bot, ver 6.5).
+
+Abiertas:
+- **STT:** REST (530 ms) por ahora o WebSocket (~250 ms) desde el principio.
+
+## 6. La voz vive en este bot (`src/voz/`)
+Decisión (2026-12-21): no se despliega AFORLIN; se porta a TypeScript dentro del bot. Su repo es solo referencia. Donde las fases 6.0–6.8 hablen de `/ws/turn` o de un servicio aparte, léase `turno()` de `src/voz/turno.ts`.
+- **Portado:** STT y LLM de xAI, TTS de Fish por oraciones, filtros de idioma, historial por servidor y hechos por persona (`data/memoria-voz.json`), corte con `AbortSignal`.
+- **No portado:** verificación de locutor (Discord ya dice quién habla), estado de ánimo, contador de gasto y estado de salud.
+- **Personalidad:** `data/persona.md`, fuera de git (este repo es público). Al desplegar hay que copiarla al volumen de datos del servidor.
+- **Claves:** `GROK_API_KEY` y `FISH_AUDIO_API_KEY` en el `.env`.
+- **Pendiente:** conectarlo al canal de voz (eco), palabra clave "Kate" y herramientas de música.

@@ -1,0 +1,145 @@
+import type { VozConfig } from "./config.js";
+import { extraerHechos } from "./extractor.js";
+import { oraciones, type Mensaje } from "./llm.js";
+import type { Memoria } from "./memoria.js";
+import { transcribir } from "./stt.js";
+import { limpiar } from "./texto.js";
+import { hablar } from "./tts.js";
+
+export interface Quien {
+  sala: string; // id del servidor de Discord
+  persona: string; // id del usuario
+  nombre: string;
+}
+
+export type Evento =
+  | { tipo: "usuario"; texto: string }
+  | { tipo: "oracion"; n: number; texto: string; crudo: string }
+  | { tipo: "audio"; n: number; mp3: Buffer }
+  | { tipo: "aviso"; n: number; texto: string }
+  | { tipo: "fin"; cortado: boolean; ms: { stt: number; primerAudio: number; total: number } };
+
+export interface Entorno {
+  cfg: VozConfig;
+  memoria: Memoria;
+  persona: string; // texto de la personalidad
+}
+
+/** El nombre lo elige cada usuario y acaba dentro del prompt: una línea y corto. */
+export const nombreSeguro = (nombre: string) =>
+  nombre.replace(/[\s:]+/g, " ").trim().slice(0, 32) || "Alguien";
+
+export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[] {
+  // La personalidad va primero y no cambia: así se cachea. Lo variable, después.
+  const mensajes: Mensaje[] = [{ role: "system", content: e.persona }];
+  const nombre = nombreSeguro(quien.nombre);
+  const hechos = e.memoria.recuperar(quien.persona, texto);
+  if (hechos.length) {
+    mensajes.push({
+      role: "system",
+      content: `Esto es lo que sabes de ${nombre} de conversaciones anteriores. Úsalo solo si viene a cuento; no lo recites.\n\n${hechos.map((h) => `- ${h}`).join("\n")}`,
+    });
+  }
+  for (const t of e.memoria.historial(quien.sala)) {
+    mensajes.push({ role: "user", content: t.usuario }, { role: "assistant", content: t.kate });
+  }
+  mensajes.push({ role: "user", content: `${nombre}: ${texto}` });
+  return mensajes;
+}
+
+/** Cola mínima: el modelo sigue escribiendo mientras ya se entrega audio. */
+function cola<T>() {
+  const items: T[] = [];
+  let cerrada = false;
+  let avisar = () => {};
+  return {
+    meter(item: T) { items.push(item); avisar(); },
+    cerrar() { cerrada = true; avisar(); },
+    async *leer(): AsyncGenerator<T> {
+      while (true) {
+        while (items.length) yield items.shift() as T;
+        if (cerrada) return;
+        await new Promise<void>((r) => (avisar = r));
+      }
+    },
+  };
+}
+
+/**
+ * El turno completo: oír, pensar, hablar. Cada oración sale a Fish en cuanto
+ * existe y el audio se entrega en orden, sin esperar al resto de la respuesta.
+ * Abortar `signal` es el "cállate".
+ */
+export async function* turno(
+  e: Entorno,
+  quien: Quien,
+  entrada: { wav: Buffer } | { texto: string },
+  signal?: AbortSignal,
+): AsyncGenerator<Evento> {
+  const t0 = performance.now();
+  const ms = () => Math.round(performance.now() - t0);
+  const tiempos = { stt: 0, primerAudio: 0, total: 0 };
+
+  let texto: string;
+  if ("wav" in entrada) {
+    texto = await transcribir(e.cfg, entrada.wav, signal).catch((err) => {
+      if (signal?.aborted) return ""; // cortado mientras escuchaba: no es un error
+      throw err;
+    });
+    tiempos.stt = ms();
+    if (texto) yield { tipo: "usuario", texto };
+  } else {
+    texto = entrada.texto.trim();
+  }
+  if (!texto) {
+    yield { tipo: "fin", cortado: signal?.aborted ?? false, ms: { ...tiempos, total: ms() } };
+    return;
+  }
+
+  type Frase = { crudo: string; audio: Promise<{ mp3: Buffer } | { error: Error }> };
+  const frases = cola<Frase>();
+  const escribiendo = (async () => {
+    try {
+      for await (const crudo of oraciones(e.cfg, conversacion(e, quien, texto), signal)) {
+        if (signal?.aborted) break;
+        frases.meter({
+          crudo,
+          audio: hablar(e.cfg, crudo, signal).then((mp3) => ({ mp3 }), (error: Error) => ({ error })),
+        });
+      }
+    } finally {
+      frases.cerrar();
+    }
+  })();
+  // El error se recoge abajo; esto evita el aviso de promesa sin manejar.
+  escribiendo.catch(() => {});
+
+  const dichas: string[] = [];
+  let n = 0;
+  for await (const frase of frases.leer()) {
+    if (signal?.aborted) break;
+    n++;
+    yield { tipo: "oracion", n, texto: limpiar(frase.crudo), crudo: frase.crudo };
+    const r = await frase.audio;
+    if (signal?.aborted) break;
+    dichas.push(frase.crudo);
+    if ("error" in r) {
+      yield { tipo: "aviso", n, texto: r.error.message };
+      continue;
+    }
+    tiempos.primerAudio ||= ms();
+    yield { tipo: "audio", n, mp3: r.mp3 };
+  }
+  if (!signal?.aborted) await escribiendo; // si el modelo falló, que se sepa
+
+  // Se recuerda solo lo que alcanzó a decir.
+  const nombre = nombreSeguro(quien.nombre);
+  if (dichas.length) {
+    e.memoria.recordar(quien.sala, `${nombre}: ${texto}`, dichas.join(" "));
+    // En segundo plano: nadie debe esperar a la segunda llamada al modelo.
+    void extraerHechos(e.cfg, nombre, texto)
+      .then((h) => h.length && e.memoria.aprender(quien.persona, h))
+      .catch((err: Error) => console.warn("[voz] no pude extraer hechos:", err.message));
+  }
+  yield { tipo: "fin", cortado: signal?.aborted ?? false, ms: { ...tiempos, total: ms() } };
+}
