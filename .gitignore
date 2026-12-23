@@ -14,3 +14,5 @@ cipher.env
 nodelink.env
 nodelink-config.js
 spike-out/
+kate.env
+data-kate/

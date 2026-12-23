@@ -1,0 +1,29 @@
+# Kate con voz (bot de PRUEBA, rama feature/voz-nodelink). Corre junto al bot de música
+# estable y usa su mismo token. Se instala con deploy/kate-prueba.sh.
+[Unit]
+Description=Kate con voz (prueba sobre NodeLink)
+Requires=nodelink.service
+After=nodelink.service
+
+[Container]
+# Imagen propia, para no tocar la del bot estable
+Image=localhost/botmusica:kate
+ContainerName=kate-prueba
+Network=host
+WorkingDir=/app/data
+Exec=node /app/dist/spike/nodelink-spike.js
+Environment=NODELINK_URL=http://127.0.0.1:3000
+Environment=DATA_DIR=/app/data
+# DISCORD_TOKEN y DISCORD_CLIENT_ID
+EnvironmentFile=%h/BotMusicaDiscord/.env
+# DISCORD_GUILD_ID, NODELINK_PASSWORD, GROK_API_KEY, FISH_AUDIO_API_KEY...
+EnvironmentFile=%h/BotMusicaDiscord/kate.env
+# Personalidad (persona.md) y memoria; no están en git
+Volume=%h/BotMusicaDiscord/data-kate:/app/data:U
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

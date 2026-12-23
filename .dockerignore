@@ -4,3 +4,5 @@ data
 .env
 .git
 lavalink/plugins
+kate.env
+data-kate

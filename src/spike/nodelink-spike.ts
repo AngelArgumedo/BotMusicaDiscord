@@ -37,6 +37,7 @@ const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 
 // ---------------------------------------------------------------- NodeLink --
 let sessionId = "";
 let ws: WebSocket;
+let cerrando = false;
 
 async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${NODELINK}${path}`, {
@@ -68,7 +69,11 @@ function connectNodeLink(userId: string): Promise<void> {
         log(`[nodelink] evento ${msg.type}`, msg.type?.includes("Exception") ? JSON.stringify(msg).slice(0, 300) : "");
       }
     });
-    ws.on("close", (code) => log(`[nodelink] WebSocket cerrado (${code})`));
+    ws.on("close", (code) => {
+      log(`[nodelink] WebSocket cerrado (${code})`);
+      // Sin sesión no sirve de nada seguir: salir y que systemd lo levante de nuevo.
+      if (!cerrando) process.exit(1);
+    });
   });
 }
 
@@ -395,6 +400,7 @@ client.once(Events.ClientReady, async (c) => {
 });
 
 async function shutdown() {
+  cerrando = true;
   log("Cerrando…");
   if (commandId) await rest.delete(Routes.applicationGuildCommand(CLIENT_ID, GUILD_ID, commandId)).catch(() => undefined);
   ws?.close();
