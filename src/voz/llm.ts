@@ -4,16 +4,25 @@ import { pedir, ServicioError } from "./servicios.js";
 const URL_LLM = "https://api.x.ai/v1/chat/completions";
 const FIN_ORACION = /[.!?…]$/;
 
-export interface Mensaje {
-  role: "system" | "user" | "assistant";
-  content: string;
+export interface LlamadaHerramienta {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
 }
+export interface Herramienta {
+  type: "function";
+  function: { name: string; description: string; parameters: object };
+}
+export type Mensaje =
+  | { role: "system" | "user" | "assistant"; content: string }
+  | { role: "assistant"; content: string; tool_calls: LlamadaHerramienta[] }
+  | { role: "tool"; content: string; tool_call_id: string };
 
-function peticion(cfg: VozConfig, mensajes: Mensaje[], stream: boolean, signal?: AbortSignal) {
+function peticion(cfg: VozConfig, mensajes: Mensaje[], stream: boolean, signal?: AbortSignal, tools?: Herramienta[]) {
   return pedir("xAI", URL_LLM, {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.xaiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: cfg.modeloLlm, messages: mensajes, max_tokens: 200, stream }),
+    body: JSON.stringify({ model: cfg.modeloLlm, messages: mensajes, max_tokens: 200, stream, ...(tools && { tools }) }),
     timeoutMs: 30_000,
     signal,
   });
@@ -27,8 +36,14 @@ export async function completar(cfg: VozConfig, mensajes: Mensaje[]): Promise<st
 }
 
 /** Suelta cada oración apenas está completa, para que el TTS arranque ya. */
-export async function* oraciones(cfg: VozConfig, mensajes: Mensaje[], signal?: AbortSignal): AsyncGenerator<string> {
-  const res = await peticion(cfg, mensajes, true, signal);
+export async function* oraciones(
+  cfg: VozConfig,
+  mensajes: Mensaje[],
+  signal?: AbortSignal,
+  tools?: Herramienta[],
+  llamadas: LlamadaHerramienta[] = [], // aquí quedan las que pida el modelo
+): AsyncGenerator<string> {
+  const res = await peticion(cfg, mensajes, true, signal, tools);
   if (!res.body) throw new ServicioError("xAI", "La respuesta del modelo vino vacía.");
 
   const decoder = new TextDecoder();
@@ -44,7 +59,14 @@ export async function* oraciones(cfg: VozConfig, mensajes: Mensaje[], signal?: A
       if (carga === "[DONE]") continue;
       let trozo: string | undefined;
       try {
-        trozo = JSON.parse(carga).choices?.[0]?.delta?.content;
+        const delta = JSON.parse(carga).choices?.[0]?.delta;
+        trozo = delta?.content;
+        for (const [i, t] of (delta?.tool_calls ?? []).entries()) {
+          const k: number = t.index ?? llamadas.length + i;
+          const previa = (llamadas[k] ??= { id: t.id ?? `llamada${k}`, type: "function", function: { name: "", arguments: "" } });
+          previa.function.name ||= t.function?.name ?? "";
+          previa.function.arguments += t.function?.arguments ?? "";
+        }
       } catch {
         continue; // un evento raro no debe tumbar el turno
       }

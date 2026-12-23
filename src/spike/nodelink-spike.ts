@@ -103,12 +103,36 @@ function onMixEnded() {
 }
 
 // ------------------------------------------------------------- Kate --------
+function rutaPlayer() {
+  return `/v4/sessions/${sessionId}/players/${GUILD_ID}`;
+}
+
 const kate = new Hablar({
   api,
-  ruta: () => `/v4/sessions/${sessionId}/players/${GUILD_ID}`,
+  ruta: rutaPlayer,
   bajarMusica: () => rampVolume(Math.round(musicVolume * DUCK_FACTOR)),
   subirMusica: () => rampVolume(musicVolume),
   log,
+  musica: {
+    buscar: (consulta) => resolveTrack(consulta),
+    async poner(encoded) {
+      await api("PATCH", rutaPlayer(), { track: { encoded }, paused: false, volume: musicVolume });
+      currentVolume = musicVolume;
+    },
+    async pausar(paused) {
+      await api("PATCH", rutaPlayer(), { paused });
+      kate.marcarPausa(paused);
+    },
+    async detener() {
+      await api("PATCH", rutaPlayer(), { track: { encoded: null } });
+      kate.marcarPausa(false);
+    },
+    volumen: () => musicVolume,
+    async ponerVolumen(nivel) {
+      musicVolume = nivel;
+      await rampVolume(nivel);
+    },
+  },
 });
 
 // La voz entrante NO viaja por el WebSocket de sesión: NodeLink la entrega por un

@@ -15,11 +15,13 @@ import { pcm48kEstereoAWav16kMono } from "../voz/audio.js";
 import { cargarVozConfig } from "../voz/config.js";
 import { Despertador } from "../voz/despertar.js";
 import { Memoria } from "../voz/memoria.js";
+import { herramientasMusica, type ControlMusica } from "../voz/musica.js";
 import { cargarPersona } from "../voz/persona.js";
 import { transcribir } from "../voz/stt.js";
 import { turno, type Entorno, type Quien } from "../voz/turno.js";
 
 export interface Reproductor {
+  musica: ControlMusica;
   api<T = unknown>(method: string, path: string, body?: unknown): Promise<T>;
   /** Ruta REST del reproductor del servidor. */
   ruta(): string;
@@ -46,6 +48,7 @@ export class Hablar {
 
   private musica = false; // ¿la pista principal es música que está sonando?
   private vozPrincipal = false; // ¿la pista principal es la voz de Kate?
+  private pausada = false; // Kate pausó la música
   private alTerminarPista: (() => void) | null = null;
   private readonly capas = new Map<string, () => void>(); // mixId -> avisar
   private readonly capasTerminadas = new Set<string>();
@@ -83,14 +86,23 @@ export class Hablar {
     for (const avisar of this.capas.values()) avisar();
   }
 
+  marcarPausa(pausada: boolean): void {
+    this.pausada = pausada;
+  }
+
   /** Eventos de NodeLink. Devuelve true si era de Kate (no hay que tratarlo más). */
-  evento(msg: { type: string; mixId?: string; id?: string }): boolean {
-    if (msg.type === "TrackStartEvent") this.musica = !this.vozPrincipal;
-    else if (msg.type === "TrackEndEvent") {
-      this.musica = false;
-      this.alTerminarPista?.();
+  evento(msg: { type: string; mixId?: string; id?: string; reason?: string; track?: { info?: { uri?: string } } }): boolean {
+    // Nuestros mp3 se reconocen por la URL; al reemplazar una pista llegan eventos de las dos.
+    const uri = msg.track?.info?.uri;
+    const esVoz = uri ? uri.includes(`127.0.0.1:${PUERTO}/`) : this.vozPrincipal;
+    if (msg.type === "TrackStartEvent") {
+      this.musica = !esVoz;
+      if (!esVoz) this.pausada = false;
+    } else if (msg.type === "TrackEndEvent") {
+      if (esVoz) this.alTerminarPista?.();
+      else if (msg.reason !== "replaced") this.musica = false;
     } else if (msg.type === "PlayerDestroyedEvent") {
-      this.musica = false;
+      this.musica = this.pausada = false;
       this.callar();
     } else if (msg.type === "MixEndedEvent") {
       const id = msg.mixId ?? msg.id ?? "";
@@ -140,8 +152,11 @@ export class Hablar {
     const { signal } = this.corte;
     let bajada = false;
     let sonando: Promise<void> = Promise.resolve();
+    const pendientes: (() => Promise<void>)[] = []; // órdenes de música, para después de hablar
+    let aparcada: { encoded: string; position: number } | null = null; // música pausada mientras habla
+    const entorno = { ...this.entorno, herramientas: herramientasMusica(this.r.musica, pendientes) };
     try {
-      for await (const e of turno(this.entorno, quien, { texto }, signal)) {
+      for await (const e of turno(entorno, quien, { texto }, signal)) {
         if (e.tipo === "oracion") this.r.log(`[kate] Kate: ${e.crudo}`);
         else if (e.tipo === "aviso") this.r.log(`[kate] sin voz: ${e.texto}`);
         else if (e.tipo === "audio") {
@@ -149,6 +164,12 @@ export class Hablar {
           const cargada = this.cargar(e.mp3);
           cargada.catch(() => {}); // el error sale al esperarla
           await sonando;
+          if (this.musica && this.pausada && !aparcada) {
+            // Una capa no suena en pausa y hablar reemplazaría la canción: guardarla y volver luego.
+            const p = await this.r.api<{ track?: { encoded: string }; state?: { position?: number } }>("GET", this.r.ruta());
+            if (p.track) aparcada = { encoded: p.track.encoded, position: p.state?.position ?? 0 };
+            this.musica = false;
+          }
           if (this.musica && !bajada) {
             await this.r.bajarMusica();
             bajada = true;
@@ -163,7 +184,16 @@ export class Hablar {
     } finally {
       await sonando.catch(() => {}); // si falló el modelo, dejar acabar lo que suena
       this.audios.clear();
+      const fallo = (err: Error) => this.r.log("[kate] error con la música:", err.message);
+      if (aparcada) {
+        const { encoded, position } = aparcada;
+        await this.r
+          .api("PATCH", this.r.ruta(), { track: { encoded }, position, paused: true, volume: this.r.musica.volumen() })
+          .catch(fallo);
+        this.musica = this.pausada = true;
+      }
       if (bajada) await this.r.subirMusica();
+      for (const accion of pendientes) await accion().catch(fallo);
       this.capasTerminadas.clear();
       this.ocupado = false;
     }
@@ -204,7 +234,7 @@ export class Hablar {
     this.vozPrincipal = true;
     try {
       const fin = this.esperar((avisar) => (this.alTerminarPista = avisar));
-      await this.r.api("PATCH", this.r.ruta(), { track: { encoded }, position, volume: 100 });
+      await this.r.api("PATCH", this.r.ruta(), { track: { encoded }, position, paused: false, volume: 100 });
       await fin;
     } finally {
       this.alTerminarPista = null;

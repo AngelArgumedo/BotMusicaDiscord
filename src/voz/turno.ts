@@ -1,7 +1,8 @@
 import type { VozConfig } from "./config.js";
 import { extraerHechos } from "./extractor.js";
-import { oraciones, type Mensaje } from "./llm.js";
+import { oraciones, type LlamadaHerramienta, type Mensaje } from "./llm.js";
 import type { Memoria } from "./memoria.js";
+import type { Herramientas } from "./musica.js";
 import { transcribir } from "./stt.js";
 import { limpiar } from "./texto.js";
 import { hablar } from "./tts.js";
@@ -23,6 +24,7 @@ export interface Entorno {
   cfg: VozConfig;
   memoria: Memoria;
   persona: string; // texto de la personalidad
+  herramientas?: Herramientas; // lo que Kate puede hacer además de hablar
 }
 
 /** El nombre lo elige cada usuario y acaba dentro del prompt: una línea y corto. */
@@ -40,11 +42,38 @@ export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[]
       content: `Esto es lo que sabes de ${nombre} de conversaciones anteriores. Úsalo solo si viene a cuento; no lo recites.\n\n${hechos.map((h) => `- ${h}`).join("\n")}`,
     });
   }
+  if (e.herramientas) {
+    mensajes.push({
+      role: "system",
+      content: "Puedes controlar la música con tus herramientas. Cuando te pidan algo de la música, llama a la herramienta: nunca digas que lo hiciste sin haberla llamado. Después confirma en una frase corta.",
+    });
+  }
   for (const t of e.memoria.historial(quien.sala)) {
     mensajes.push({ role: "user", content: t.usuario }, { role: "assistant", content: t.kate });
   }
   mensajes.push({ role: "user", content: `${nombre}: ${texto}` });
   return mensajes;
+}
+
+/** Lo que responde Kate; si pide una acción, se ejecuta y luego la comenta. */
+async function* respuesta(e: Entorno, mensajes: Mensaje[], signal?: AbortSignal): AsyncGenerator<string> {
+  const llamadas: LlamadaHerramienta[] = [];
+  yield* oraciones(e.cfg, mensajes, signal, e.herramientas?.definiciones, llamadas);
+  const pedidas = llamadas.filter(Boolean);
+  if (!e.herramientas || !pedidas.length || signal?.aborted) return;
+
+  mensajes.push({ role: "assistant", content: "", tool_calls: pedidas });
+  for (const llamada of pedidas) {
+    let args: Record<string, unknown> = {};
+    try {
+      args = JSON.parse(llamada.function.arguments || "{}") ?? {};
+    } catch {
+      // argumentos rotos: la herramienta dirá qué le falta
+    }
+    const resultado = await e.herramientas.ejecutar(llamada.function.name, args);
+    mensajes.push({ role: "tool", content: resultado, tool_call_id: llamada.id });
+  }
+  yield* oraciones(e.cfg, mensajes, signal); // sin herramientas: una sola ronda
 }
 
 /** Cola mínima: el modelo sigue escribiendo mientras ya se entrega audio. */
@@ -101,7 +130,7 @@ export async function* turno(
   let fallo: unknown; // se relanza al final, después de recordar lo dicho
   const escribiendo = (async () => {
     try {
-      for await (const crudo of oraciones(e.cfg, conversacion(e, quien, texto), signal)) {
+      for await (const crudo of respuesta(e, conversacion(e, quien, texto), signal)) {
         if (signal?.aborted) break;
         frases.meter({
           crudo,
