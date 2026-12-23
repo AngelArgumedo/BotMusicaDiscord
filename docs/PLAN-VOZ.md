@@ -154,6 +154,7 @@ Tomadas (2026-12-21):
 2. **Dónde vive:** en el servidor de Oracle.
 3. **Quién puede usar la voz:** cualquiera del servidor de Discord (servidor cerrado, solo conocidos). Kate avisa en el canal cuando empieza a escuchar.
 4. **Música mientras habla:** se baja el volumen (ducking hecho por el bot, ver 6.5).
+5. **Cómo entra al canal:** con `/play` o `/unir`, y desde ese momento escucha sin más comandos; no entra sola. Al entrar avisa **en el canal** (no en un mensaje privado) de que lo que se diga se envía a xAI para saber si la llaman.
 
 Abiertas:
 - **STT:** REST (530 ms) por ahora o WebSocket (~250 ms) desde el principio.
@@ -164,4 +165,5 @@ Decisión (2026-12-21): no se despliega AFORLIN; se porta a TypeScript dentro de
 - **No portado:** verificación de locutor (Discord ya dice quién habla), estado de ánimo, contador de gasto y estado de salud.
 - **Personalidad:** `data/persona.md`, fuera de git (este repo es público). Al desplegar hay que copiarla al volumen de datos del servidor.
 - **Claves:** `GROK_API_KEY` y `FISH_AUDIO_API_KEY` en el `.env`.
-- **Pendiente:** conectarlo al canal de voz (eco), palabra clave "Kate" y herramientas de música.
+- **Palabra clave:** `src/voz/despertar.ts` filtra el texto transcrito; decir solo "Kate" deja 8 s para terminar la petición. Todo lo que se dice pasa igualmente por el STT (coste); si pesa, el siguiente paso sería un detector local del nombre antes del STT.
+- **Pendiente:** probar el eco en Discord y añadir las herramientas de música.

@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { Client, Events, GatewayIntentBits, GuildMember, MessageFlags, REST, Routes } from "discord.js";
 import "dotenv/config";
 import WebSocket from "ws";
+import { Hablar } from "./hablar.js";
 
 const NODELINK = process.env.NODELINK_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.NODELINK_PASSWORD ?? "";
@@ -61,7 +62,8 @@ function connectNodeLink(userId: string): Promise<void> {
         log(`[nodelink] sesión ${sessionId}`);
         resolve();
       } else if (msg.op === "event") {
-        if (msg.type === "MixEndedEvent") onMixEnded();
+        const deKate = kate.evento(msg);
+        if (msg.type === "MixEndedEvent" && !deKate) onMixEnded();
         log(`[nodelink] evento ${msg.type}`, msg.type?.includes("Exception") ? JSON.stringify(msg).slice(0, 300) : "");
       }
     });
@@ -97,6 +99,15 @@ function onMixEnded() {
   }
 }
 
+// ------------------------------------------------------------- Kate --------
+const kate = new Hablar({
+  api,
+  ruta: () => `/v4/sessions/${sessionId}/players/${GUILD_ID}`,
+  bajarMusica: () => rampVolume(Math.round(musicVolume * DUCK_FACTOR)),
+  subirMusica: () => rampVolume(musicVolume),
+  log,
+});
+
 // La voz entrante NO viaja por el WebSocket de sesión: NodeLink la entrega por un
 // WebSocket aparte, /v4/websocket/voice/<guildId>, que hay que abrir por servidor.
 let voiceWs: WebSocket | null = null;
@@ -112,7 +123,14 @@ function openVoiceSocket(userId: string) {
     if (isBinary) onVoiceFrame(data);
     else log("[voz] mensaje de texto:", data.toString().slice(0, 200));
   });
-  voiceWs.on("close", (code) => log(`[voz] socket de voz cerrado (${code})`));
+  const socket = voiceWs;
+  socket.on("close", (code) => {
+    log(`[voz] socket de voz cerrado (${code})`);
+    // Si se cayó solo (no lo cerramos ni lo sustituimos), volver a abrirlo para no quedarse sorda.
+    if (voiceWs !== socket) return;
+    voiceWs = null;
+    setTimeout(() => syncVoiceSocket(userId), 2_000);
+  });
 }
 
 interface LoadResult {
@@ -161,7 +179,8 @@ function onVoiceFrame(buf: Buffer) {
   }
   framesSeen++;
   if (framesSeen === 1) log(`[voz] primer frame recibido (formato ${f.format}, op ${f.op})`);
-  if (!listening) return;
+  if (!listening && !kate.activo) return;
+  if (f.userId === client.user?.id) return;
   const key = `${f.userId}:${f.ssrc}`;
   if (f.op === FRAME.start) {
     utterances.set(key, { chunks: [], bytes: 0, startedAt: Date.now() });
@@ -173,7 +192,23 @@ function onVoiceFrame(buf: Buffer) {
   } else if (f.op === FRAME.stop) {
     const u = utterances.get(key);
     utterances.delete(key);
-    if (u && u.bytes > 0) saveUtterance(f.userId, u);
+    if (!u || u.bytes === 0) return;
+    if (listening) saveUtterance(f.userId, u);
+    if (kate.activo) void responder(f.userId, Buffer.concat(u.chunks));
+  }
+}
+
+async function responder(userId: string, pcm: Buffer) {
+  const miembro = await client.guilds.cache.get(GUILD_ID)?.members.fetch(userId).catch(() => null);
+  await kate.frase({ sala: GUILD_ID, persona: userId, nombre: miembro?.displayName ?? "Alguien" }, pcm);
+}
+
+function syncVoiceSocket(botId: string) {
+  if (listening || kate.activo) {
+    if (!voiceWs) openVoiceSocket(botId);
+  } else {
+    voiceWs?.close();
+    voiceWs = null;
   }
 }
 
@@ -247,6 +282,7 @@ const spikeCommand = {
     { type: 1, name: "mezclar", description: "Suena una segunda pista ENCIMA de la música", options: [{ type: 3, name: "consulta", description: "URL o búsqueda", required: true }] },
     { type: 1, name: "volumen", description: "Volumen de la música (0-150)", options: [{ type: 4, name: "nivel", description: "0-150", required: true }] },
     { type: 1, name: "escuchar", description: "Activa o desactiva guardar lo que dice cada usuario" },
+    { type: 1, name: "hablar", description: "Activa o desactiva que Kate conteste a lo que se dice" },
     { type: 1, name: "salir", description: "Sale del canal" },
   ],
 };
@@ -261,7 +297,10 @@ client.on(Events.InteractionCreate, async (i) => {
       if (!ch) return void (await i.editReply("Entra primero a un canal de voz."));
       // self_deaf=false: si el bot está ensordecido, Discord no le envía audio de los usuarios.
       i.guild!.shard.send({ op: 4, d: { guild_id: GUILD_ID, channel_id: ch, self_mute: false, self_deaf: false } });
-      await i.editReply(`Entrando a <#${ch}> (sin ensordecer, para poder escuchar)…`);
+      // Queda escuchando desde que entra; /spike hablar la apaga y la enciende.
+      await kate.activar(true);
+      syncVoiceSocket(i.client.user.id);
+      await i.editReply(`Entrando a <#${ch}>. Llámame por mi nombre: «Kate, …». Para saber si me llaman, lo que se diga en el canal se envía a xAI.`);
     } else if (sub === "musica") {
       const t = await resolveTrack(i.options.getString("consulta", true));
       await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { track: { encoded: t.encoded }, volume: musicVolume });
@@ -289,14 +328,19 @@ client.on(Events.InteractionCreate, async (i) => {
       await i.editReply(`🔊 Volumen ${n}`);
     } else if (sub === "escuchar") {
       listening = !listening;
-      if (listening) openVoiceSocket(i.client.user.id);
-      else {
-        voiceWs?.close();
-        voiceWs = null;
-      }
+      syncVoiceSocket(i.client.user.id);
       await i.editReply(listening ? "👂 Escuchando: cada frase se guarda en `spike-out/`." : "Dejé de guardar audio.");
       log(`[voz] escuchar = ${listening} (frames vistos hasta ahora: ${framesSeen})`);
+    } else if (sub === "hablar") {
+      await kate.activar(!kate.activo);
+      syncVoiceSocket(i.client.user.id);
+      await i.editReply(kate.activo
+        ? "🎙️ Kate contesta cuando la llamen por su nombre. Todo lo que se diga en el canal se envía a xAI para transcribirlo y saber si la llaman."
+        : "🤐 Kate deja de contestar.");
+      log(`[kate] hablar = ${kate.activo}`);
     } else if (sub === "salir") {
+      await kate.activar(false);
+      syncVoiceSocket(i.client.user.id);
       await api("DELETE", `/v4/sessions/${sessionId}/players/${GUILD_ID}`).catch(() => undefined);
       i.guild!.shard.send({ op: 4, d: { guild_id: GUILD_ID, channel_id: null, self_mute: false, self_deaf: false } });
       voice.token = voice.endpoint = voice.sessionId = voice.channelId = "";

@@ -23,7 +23,7 @@ export function cargarVozConfig(env: NodeJS.ProcessEnv = process.env): VozConfig
   return {
     xaiKey: obligatoria("GROK_API_KEY"),
     fishKey: obligatoria("FISH_AUDIO_API_KEY"),
-    fishVoice: env.FISH_VOICE_ID?.trim() || "3b375911e0f444c9868120007c91abff",
+    fishVoice: env.FISH_VOICE_ID?.trim() || "90bd2654c2674e63b2a63ffd884bac15",
     modeloLlm: env.VOZ_MODELO_LLM?.trim() || "grok-4.20-non-reasoning",
     modeloTts: env.VOZ_MODELO_TTS?.trim() || "s2.1-pro-free",
     keyterms: (env.VOZ_KEYTERMS?.trim() || "Kate").split(",").map((t) => t.trim()).filter(Boolean),

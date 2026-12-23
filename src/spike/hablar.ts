@@ -1,0 +1,206 @@
+/**
+ * /spike hablar: cada frase del canal va a Kate (src/voz) y su respuesta suena.
+ *
+ * NodeLink lee los mp3 por HTTP: este proceso los sirve en 127.0.0.1 y un túnel
+ * inverso (ssh -R) los acerca al servidor.
+ *
+ *  - Hay música: la voz entra como capa de mezcla y la música baja.
+ *  - La canción acaba a mitad de frase: la voz sigue como pista principal desde
+ *    donde iba (la capa muere con la pista principal).
+ *  - No hay música: la voz es la pista principal.
+ */
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { pcm48kEstereoAWav16kMono } from "../voz/audio.js";
+import { cargarVozConfig } from "../voz/config.js";
+import { Despertador } from "../voz/despertar.js";
+import { Memoria } from "../voz/memoria.js";
+import { cargarPersona } from "../voz/persona.js";
+import { transcribir } from "../voz/stt.js";
+import { turno, type Entorno, type Quien } from "../voz/turno.js";
+
+export interface Reproductor {
+  api<T = unknown>(method: string, path: string, body?: unknown): Promise<T>;
+  /** Ruta REST del reproductor del servidor. */
+  ruta(): string;
+  bajarMusica(): Promise<void>;
+  subirMusica(): Promise<void>;
+  log(...a: unknown[]): void;
+}
+
+const PUERTO = Number(process.env.VOZ_HTTP_PORT ?? 8765);
+const MIN_SEGUNDOS = 0.45; // "Kate" a secas es muy corto
+const MIN_RMS = 150;
+const ESPERA_MAX_MS = 60_000;
+
+export class Hablar {
+  activo = false;
+  private ocupado = false;
+  private corte: AbortController | null = null;
+  private readonly despertador = new Despertador();
+  private entorno: Entorno | null = null;
+  private readonly audios = new Map<string, Buffer>();
+
+  private musica = false; // ¿la pista principal es música que está sonando?
+  private vozPrincipal = false; // ¿la pista principal es la voz de Kate?
+  private alTerminarPista: (() => void) | null = null;
+  private readonly capas = new Map<string, () => void>(); // mixId -> avisar
+  private readonly capasTerminadas = new Set<string>();
+
+  constructor(private readonly r: Reproductor) {
+    createServer((req, res) => {
+      const mp3 = this.audios.get((req.url ?? "").slice(1));
+      if (!mp3) return void res.writeHead(404).end();
+      const rango = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
+      const desde = rango ? Number(rango[1]) : 0;
+      const hasta = rango?.[2] ? Math.min(Number(rango[2]), mp3.length - 1) : mp3.length - 1;
+      res.writeHead(rango ? 206 : 200, {
+        "Content-Type": "audio/mpeg",
+        "Accept-Ranges": "bytes",
+        "Content-Length": hasta - desde + 1,
+        ...(rango && { "Content-Range": `bytes ${desde}-${hasta}/${mp3.length}` }),
+      });
+      res.end(req.method === "HEAD" ? undefined : mp3.subarray(desde, hasta + 1));
+    }).listen(PUERTO, "127.0.0.1");
+  }
+
+  /** Carga claves, memoria y personalidad la primera vez que se activa. */
+  async activar(valor: boolean): Promise<void> {
+    if (valor && !this.entorno) {
+      const cfg = cargarVozConfig();
+      this.entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };
+    }
+    this.activo = valor;
+    if (!valor) this.callar();
+  }
+
+  callar(): void {
+    this.corte?.abort();
+    this.alTerminarPista?.();
+    for (const avisar of this.capas.values()) avisar();
+  }
+
+  /** Eventos de NodeLink. Devuelve true si era de Kate (no hay que tratarlo más). */
+  evento(msg: { type: string; mixId?: string; id?: string }): boolean {
+    if (msg.type === "TrackStartEvent") this.musica = !this.vozPrincipal;
+    else if (msg.type === "TrackEndEvent") {
+      this.musica = false;
+      this.alTerminarPista?.();
+    } else if (msg.type === "PlayerDestroyedEvent") {
+      this.musica = false;
+      this.callar();
+    } else if (msg.type === "MixEndedEvent") {
+      const id = msg.mixId ?? msg.id ?? "";
+      const avisar = this.capas.get(id);
+      if (avisar) {
+        avisar();
+        return true;
+      }
+      if (this.ocupado) {
+        this.capasTerminadas.add(id); // terminó antes de que volviera el POST
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async frase(quien: Quien, pcm: Buffer): Promise<void> {
+    if (!this.activo || !this.entorno) return;
+    const segundos = pcm.length / (48_000 * 4);
+    let suma = 0;
+    for (let i = 0; i + 1 < pcm.length; i += 2) suma += pcm.readInt16LE(i) ** 2;
+    const rms = Math.sqrt(suma / Math.max(1, pcm.length / 2));
+    if (segundos < MIN_SEGUNDOS || rms < MIN_RMS) return;
+
+    // Se transcribe ANTES de ocuparse: la charla entre amigos no debe tapar a
+    // quien sí la está llamando.
+    const wav = pcm48kEstereoAWav16kMono(pcm);
+    let texto: string;
+    try {
+      texto = await transcribir(this.entorno.cfg, wav);
+    } catch (err) {
+      return this.r.log("[kate] error al transcribir:", (err as Error).message);
+    }
+    // Lo que no va con ella no se guarda ni se escribe en el log.
+    if (!texto || !this.activo || !this.despertador.atiende(quien.persona, texto)) return;
+    this.r.log(`[kate] ${quien.nombre}: ${texto}`);
+    if (this.ocupado) return this.r.log(`[kate] ocupada: no atiendo a ${quien.nombre}`);
+
+    this.ocupado = true;
+    this.corte = new AbortController();
+    const { signal } = this.corte;
+    let bajada = false;
+    try {
+      for await (const e of turno(this.entorno, quien, { texto }, signal)) {
+        if (e.tipo === "oracion") this.r.log(`[kate] Kate: ${e.crudo}`);
+        else if (e.tipo === "aviso") this.r.log(`[kate] sin voz: ${e.texto}`);
+        else if (e.tipo === "audio") {
+          if (this.musica && !bajada) {
+            await this.r.bajarMusica();
+            bajada = true;
+          }
+          await this.sonar(e.mp3, signal);
+        } else if (e.tipo === "fin") this.r.log(`[kate] fin: primer audio ${e.ms.primerAudio} ms | total ${e.ms.total} ms`);
+      }
+    } catch (err) {
+      this.r.log("[kate] error:", (err as Error).message);
+    } finally {
+      if (bajada) await this.r.subirMusica();
+      this.capasTerminadas.clear();
+      this.ocupado = false;
+    }
+  }
+
+  /** Reproduce un mp3 y vuelve cuando terminó de sonar. */
+  private async sonar(mp3: Buffer, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return;
+    const nombre = `${randomUUID()}.mp3`;
+    this.audios.set(nombre, mp3);
+    try {
+      const url = `http://127.0.0.1:${PUERTO}/${nombre}`;
+      const res = await this.r.api<{ loadType: string; data: any }>("GET", `/v4/loadtracks?identifier=${encodeURIComponent(url)}`);
+      const encoded: string | undefined = res.data?.encoded;
+      if (!encoded) throw new Error(`NodeLink no pudo leer el mp3 (${res.loadType} ${res.data?.message ?? ""})`);
+
+      if (!this.musica) return await this.sonarComoPista(encoded, 0);
+
+      const inicio = Date.now();
+      const { id } = await this.r.api<{ id: string }>("POST", `${this.r.ruta()}/mix`, { track: { encoded }, volume: 1.0 });
+      await this.esperar((avisar) => {
+        if (this.capasTerminadas.has(id)) avisar();
+        else this.capas.set(id, avisar);
+      });
+      this.capas.delete(id);
+      // La canción acabó debajo de la frase: seguir desde donde iba.
+      if (!this.musica && !signal.aborted) {
+        const posicion = Date.now() - inicio;
+        this.r.log(`[kate] la canción acabó: sigo como pista principal desde ${posicion} ms`);
+        await this.sonarComoPista(encoded, posicion);
+      }
+    } finally {
+      this.audios.delete(nombre);
+    }
+  }
+
+  private async sonarComoPista(encoded: string, position: number): Promise<void> {
+    this.vozPrincipal = true;
+    try {
+      const fin = this.esperar((avisar) => (this.alTerminarPista = avisar));
+      await this.r.api("PATCH", this.r.ruta(), { track: { encoded }, position, volume: 100 });
+      await fin;
+    } finally {
+      this.alTerminarPista = null;
+      this.vozPrincipal = false;
+    }
+  }
+
+  private esperar(registrar: (avisar: () => void) => void): Promise<void> {
+    return new Promise((resolve) => {
+      const tope = setTimeout(resolve, ESPERA_MAX_MS);
+      registrar(() => {
+        clearTimeout(tope);
+        resolve();
+      });
+    });
+  }
+}
