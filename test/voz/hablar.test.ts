@@ -10,12 +10,13 @@ process.env.FISH_AUDIO_API_KEY = "y";
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "voz-"));
 process.env.VOZ_HTTP_PORT = "0";
 const { Hablar } = await import("../../src/spike/hablar.js");
+const { Cola } = await import("../../src/voz/cola.js");
+const { herramientasMusica } = await import("../../src/voz/musica.js");
 
 const control = (pasos: string[]) => ({
   buscar: async (q: string) => (pasos.push(`buscar ${q}`), { encoded: "cancion", title: "El Preso" }),
-  poner: async (e: string) => void pasos.push(`poner ${e}`),
+  cola: new Cola(async (e) => void pasos.push(`poner ${e}`), async () => void pasos.push("parar")),
   pausar: async () => {},
-  detener: async () => {},
   volumen: () => 80,
   ponerVolumen: async () => {},
 });
@@ -106,4 +107,46 @@ test("'pon una canción': busca, lo cuenta al modelo y la pone cuando termina de
 
   assert.deepEqual(pasos, ["buscar El preso Fruko", "habla", "termina de hablar", "poner cancion"]);
   assert.match(resultado, /El Preso/);
+});
+
+test("cola: lo que se pide con música puesta espera turno, y 'siguiente' avanza", async () => {
+  const pasos: string[] = [];
+  const c = control(pasos);
+  let n = 0;
+  c.buscar = async (q) => ({ encoded: `e${++n}`, title: q });
+  const pendientes: (() => Promise<void>)[] = [];
+  const h = herramientasMusica(c, pendientes);
+  const hacer = async () => { for (const accion of pendientes.splice(0)) await accion(); };
+
+  assert.match(await h.ejecutar("poner_musica", { consulta: "A" }), /Empieza/);
+  assert.match(await h.ejecutar("poner_musica", { consulta: "B" }), /cola/);
+  await h.ejecutar("poner_musica", { consulta: "C" });
+  await hacer();
+  assert.deepEqual(pasos, ["poner e1"]);
+  assert.deepEqual(c.cola.titulos(), ["B", "C"]);
+
+  await h.ejecutar("siguiente_cancion", {});
+  await hacer();
+  assert.equal(pasos.at(-1), "poner e2");
+
+  c.cola.terminada();
+  await c.cola.avanzar();
+  assert.equal(pasos.at(-1), "poner e3");
+  assert.match(await h.ejecutar("siguiente_cancion", {}), /No hay/);
+});
+
+test("cola: al acabar una canción entra la siguiente sola", async () => {
+  const pasos: string[] = [];
+  const c = control(pasos);
+  const hablar = new Hablar({
+    musica: c, ruta: () => "/player", log: () => {},
+    bajarMusica: async () => {}, subirMusica: async () => {},
+    api: async <T>() => ({}) as T,
+  });
+  await c.cola.agregar({ encoded: "a", title: "A" });
+  await c.cola.agregar({ encoded: "b", title: "B" });
+  hablar.evento({ type: "TrackEndEvent", reason: "replaced" });
+  assert.deepEqual(pasos, ["poner a"]);
+  hablar.evento({ type: "TrackEndEvent", reason: "finished" });
+  assert.deepEqual(pasos, ["poner a", "poner b"]);
 });

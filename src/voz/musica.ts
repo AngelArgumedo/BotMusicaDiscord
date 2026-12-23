@@ -1,12 +1,12 @@
 // Las órdenes de música que Kate puede dar. No sabe de NodeLink ni de Lavalink:
 // quien la use implementa `ControlMusica`.
+import type { Cola } from "./cola.js";
 import type { Herramienta } from "./llm.js";
 
 export interface ControlMusica {
   buscar(consulta: string): Promise<{ encoded: string; title: string }>;
-  poner(encoded: string): Promise<void>;
+  cola: Cola;
   pausar(pausada: boolean): Promise<void>;
-  detener(): Promise<void>;
   volumen(): number;
   ponerVolumen(nivel: number): Promise<void>;
 }
@@ -23,11 +23,15 @@ const definir = (name: string, description: string, properties: object = {}, req
 });
 
 const DEFINICIONES: Herramienta[] = [
-  definir("poner_musica", "Busca una canción y la pone. Reemplaza lo que esté sonando.",
-    { consulta: { type: "string", description: "Título y artista, o lo que hayan pedido" } }, ["consulta"]),
+  definir("poner_musica", "Busca una canción. Si ya hay una puesta, la agrega a la cola; si no, suena enseguida.", {
+    consulta: { type: "string", description: "Título y artista, o lo que hayan pedido" },
+    ahora: { type: "boolean", description: "true solo si piden que suene ya, sin esperar turno" },
+  }, ["consulta"]),
+  definir("siguiente_cancion", "Pasa a la siguiente canción de la cola (siguiente, sáltala, otra)."),
+  definir("ver_cola", "Dice qué canciones hay en la cola."),
   definir("pausar_musica", "Pausa la música."),
   definir("reanudar_musica", "Continúa la música pausada."),
-  definir("detener_musica", "Quita la música (también si piden saltar la canción)."),
+  definir("detener_musica", "Quita la música y vacía la cola."),
   definir("volumen_musica", "Sube o baja la música, o la deja en un nivel exacto.", {
     cambio: { type: "string", enum: ["subir", "bajar"] },
     nivel: { type: "integer", description: "0 a 150, solo si piden un número" },
@@ -39,6 +43,7 @@ const DEFINICIONES: Herramienta[] = [
  * para ejecutarlas cuando Kate termine de hablar: así su voz no pisa la canción.
  */
 export function herramientasMusica(control: ControlMusica, pendientes: (() => Promise<void>)[]): Herramientas {
+  let porSonar = false; // ya se apuntó una canción en este turno
   return {
     definiciones: DEFINICIONES,
     async ejecutar(nombre, args) {
@@ -49,14 +54,28 @@ export function herramientasMusica(control: ControlMusica, pendientes: (() => Pr
           if (!consulta) return "No se entendió qué canción.";
           try {
             const t = await control.buscar(consulta);
-            return luego(() => control.poner(t.encoded), `Encontrada: «${t.title}». Empieza a sonar en cuanto termines de hablar.`);
+            const ahora = args.ahora === true;
+            const aLaCola = !ahora && (porSonar || control.cola.sonando || control.cola.titulos().length > 0);
+            porSonar = true;
+            return luego(() => (ahora ? control.cola.poner(t) : control.cola.agregar(t)), aLaCola
+              ? `Agregada a la cola: «${t.title}».`
+              : `Encontrada: «${t.title}». Empieza a sonar en cuanto termines de hablar.`);
           } catch (e) {
             return `No se pudo poner «${consulta}»: ${(e as Error).message}`;
           }
         }
         case "pausar_musica": return luego(() => control.pausar(true), "Pausada.");
         case "reanudar_musica": return luego(() => control.pausar(false), "Vuelve a sonar.");
-        case "detener_musica": return luego(() => control.detener(), "Quitada.");
+        case "siguiente_cancion": {
+          const [proxima] = control.cola.titulos();
+          if (!proxima) return "No hay más canciones en la cola; sigue la que está.";
+          return luego(() => control.cola.siguiente(), `Sigue «${proxima}».`);
+        }
+        case "ver_cola": {
+          const titulos = control.cola.titulos();
+          return titulos.length ? `En cola (${titulos.length}): ${titulos.slice(0, 5).join(" | ")}` : "La cola está vacía.";
+        }
+        case "detener_musica": return luego(() => control.cola.detener(), "Quitada.");
         case "volumen_musica": {
           const actual = control.volumen();
           const pedido = Number.isFinite(Number(args.nivel)) && args.nivel != null ? Number(args.nivel)

@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { Client, Events, GatewayIntentBits, GuildMember, MessageFlags, REST, Routes } from "discord.js";
 import "dotenv/config";
 import WebSocket from "ws";
+import { Cola } from "../voz/cola.js";
 import { Hablar, MAX_SEGUNDOS } from "./hablar.js";
 
 const NODELINK = process.env.NODELINK_URL ?? "http://127.0.0.1:3000";
@@ -107,6 +108,17 @@ function rutaPlayer() {
   return `/v4/sessions/${sessionId}/players/${GUILD_ID}`;
 }
 
+const cola = new Cola(
+  async (encoded) => {
+    await api("PATCH", rutaPlayer(), { track: { encoded }, paused: false, volume: musicVolume });
+    currentVolume = musicVolume;
+  },
+  async () => {
+    await api("PATCH", rutaPlayer(), { track: { encoded: null } });
+    kate.marcarPausa(false);
+  },
+);
+
 const kate = new Hablar({
   api,
   ruta: rutaPlayer,
@@ -115,17 +127,10 @@ const kate = new Hablar({
   log,
   musica: {
     buscar: (consulta) => resolveTrack(consulta),
-    async poner(encoded) {
-      await api("PATCH", rutaPlayer(), { track: { encoded }, paused: false, volume: musicVolume });
-      currentVolume = musicVolume;
-    },
+    cola,
     async pausar(paused) {
       await api("PATCH", rutaPlayer(), { paused });
       kate.marcarPausa(paused);
-    },
-    async detener() {
-      await api("PATCH", rutaPlayer(), { track: { encoded: null } });
-      kate.marcarPausa(false);
     },
     volumen: () => musicVolume,
     async ponerVolumen(nivel) {
@@ -331,8 +336,7 @@ client.on(Events.InteractionCreate, async (i) => {
       await i.editReply(`Entrando a <#${ch}>. Llámame por mi nombre: «Kate, …». Para saber si me llaman, lo que se diga en el canal se envía a xAI.`);
     } else if (sub === "musica") {
       const t = await resolveTrack(i.options.getString("consulta", true));
-      await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { track: { encoded: t.encoded }, volume: musicVolume });
-      currentVolume = musicVolume;
+      await cola.poner(t);
       await i.editReply(`▶️ **${t.title}** (${t.source}). ¿Suena de verdad?`);
     } else if (sub === "mezclar") {
       const t = await resolveTrack(i.options.getString("consulta", true));
@@ -369,6 +373,7 @@ client.on(Events.InteractionCreate, async (i) => {
       log(`[kate] hablar = ${kate.activo}`);
     } else if (sub === "salir") {
       await kate.activar(false);
+      cola.vaciar();
       syncVoiceSocket(i.client.user.id);
       await api("DELETE", `/v4/sessions/${sessionId}/players/${GUILD_ID}`).catch(() => undefined);
       i.guild!.shard.send({ op: 4, d: { guild_id: GUILD_ID, channel_id: null, self_mute: false, self_deaf: false } });

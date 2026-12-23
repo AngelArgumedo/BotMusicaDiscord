@@ -100,9 +100,17 @@ export class Hablar {
       if (!esVoz) this.pausada = false;
     } else if (msg.type === "TrackEndEvent") {
       if (esVoz) this.alTerminarPista?.();
-      else if (msg.reason !== "replaced") this.musica = false;
+      else if (msg.reason !== "replaced") {
+        this.musica = false;
+        if (msg.reason === "finished" || msg.reason === "loadFailed") {
+          this.r.musica.cola.terminada();
+          // Si Kate está en medio de un turno, la siguiente espera a que acabe.
+          if (!this.ocupado) void this.avanzar();
+        }
+      }
     } else if (msg.type === "PlayerDestroyedEvent") {
       this.musica = this.pausada = false;
+      this.r.musica.cola.vaciar();
       this.callar();
     } else if (msg.type === "MixEndedEvent") {
       const id = msg.mixId ?? msg.id ?? "";
@@ -117,6 +125,10 @@ export class Hablar {
       }
     }
     return false;
+  }
+
+  private async avanzar(): Promise<void> {
+    await this.r.musica.cola.avanzar().catch((e) => this.r.log("[kate] error con la cola:", (e as Error).message));
   }
 
   async frase(quien: Quien, pcm: Buffer): Promise<void> {
@@ -194,6 +206,7 @@ export class Hablar {
       }
       if (bajada) await this.r.subirMusica();
       for (const accion of pendientes) await accion().catch(fallo);
+      await this.avanzar(); // por si la canción acabó mientras hablaba
       this.capasTerminadas.clear();
       this.ocupado = false;
     }
