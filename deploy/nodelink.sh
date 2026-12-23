@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Instala y arranca SOLO NodeLink (prueba de la rama feature/voz-nodelink).
-# No toca lavalink, botmusica ni ytcipher. Ejecutar en el servidor:
-#   cd ~/BotMusicaDiscord && ./deploy/spike-nodelink.sh
+# Prepara e instala NodeLink (lo llama deploy.sh).
+# También se puede ejecutar suelto en el servidor:
+#   cd ~/BotMusicaDiscord && ./deploy/nodelink.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

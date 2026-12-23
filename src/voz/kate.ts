@@ -1,0 +1,105 @@
+// Une a Kate con el bot: en cada servidor donde hay reproductor, escucha y contesta.
+import type { Client } from "discord.js";
+import type { LavalinkNode, Player, Track } from "lavalink-client";
+import { pickProvider } from "../providers/registry.js";
+import { Altavoz } from "./altavoz.js";
+import { cargarVozConfig } from "./config.js";
+import { controlDePlayer } from "./control.js";
+import { Hablar } from "./hablar.js";
+import { Memoria } from "./memoria.js";
+import { Oido } from "./oido.js";
+import { cargarPersona } from "./persona.js";
+import type { Entorno } from "./turno.js";
+
+const log = (...a: unknown[]) => console.log(...a);
+
+/** La voz es opcional: sin las claves, el bot es solo de música. */
+export function hayVoz(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !!(env.GROK_API_KEY?.trim() && env.FISH_AUDIO_API_KEY?.trim());
+}
+
+export async function registrarVoz(client: Client): Promise<void> {
+  const cfg = cargarVozConfig();
+  const entorno: Entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };
+  const altavoz = new Altavoz();
+  const salas = new Map<string, { hablar: Hablar; oido: Oido }>();
+  const manager = client.lavalink;
+
+  const pedir = async <T>(node: LavalinkNode, method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`http://${node.options.host}:${node.options.port}${path}`, {
+      method,
+      headers: { Authorization: node.options.authorization, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const texto = await res.text();
+    if (!res.ok) throw new Error(`${method} ${path.split("?")[0]} -> ${res.status}`);
+    return (texto ? JSON.parse(texto) : {}) as T;
+  };
+
+  // lavalink-client no debe confundir la voz de Kate con canciones de la cola:
+  // ella mira cada evento primero y decide si la librería llega a verlo.
+  for (const node of manager.nodeManager.nodes.values()) {
+    const nodo = node as unknown as { handleEvent(payload: any): Promise<void> };
+    const original = nodo.handleEvent.bind(node);
+    nodo.handleEvent = async (payload) => {
+      const sala = salas.get(payload?.guildId);
+      if (sala?.hablar.evento(payload, () => void original(payload))) return;
+      return original(payload);
+    };
+  }
+
+  const entrar = (player: Player) => {
+    const guildId = player.guildId;
+    const ruta = () => `/v4/sessions/${player.node.sessionId}/players/${guildId}`;
+    const buscar = (persona: string) => async (consulta: string) => {
+      const usuario = await client.users.fetch(persona);
+      const resultado = await pickProvider(consulta).resolve(player, consulta, usuario);
+      return resultado.loadType === "error" || resultado.loadType === "empty" ? [] : (resultado.tracks as Track[]);
+    };
+
+    const hablar = new Hablar(
+      {
+        api: (method, path, body) => pedir(player.node as LavalinkNode, method, path, body),
+        ruta,
+        estado: () => (!player.queue.current ? "nada" : player.paused ? "pausada" : "sonando"),
+        volumen: () => player.volume,
+        musica: (quien) => controlDePlayer(player, buscar(quien.persona)),
+        log,
+      },
+      altavoz,
+      entorno,
+    );
+
+    const oido = new Oido(
+      `ws://${player.node.options.host}:${player.node.options.port}/v4/websocket/voice/${guildId}`,
+      { Authorization: player.node.options.authorization, "User-Id": client.user!.id, "Client-Name": "kate/1.0" },
+      client.user!.id,
+      (userId, pcm) => {
+        void (async () => {
+          const miembro = await client.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
+          if (miembro?.user.bot) return;
+          await hablar.frase({ sala: guildId, persona: userId, nombre: miembro?.displayName ?? "Alguien" }, pcm);
+        })().catch((e) => log("[kate] error:", (e as Error).message));
+      },
+      log,
+    );
+    salas.set(guildId, { hablar, oido });
+
+    const canal = player.textChannelId ? client.channels.cache.get(player.textChannelId) : null;
+    if (canal?.isTextBased() && "send" in canal) {
+      void canal
+        .send("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya.")
+        .catch(() => undefined);
+    }
+  };
+
+  manager.on("playerCreate", entrar);
+  manager.on("playerDestroy", (player) => {
+    const sala = salas.get(player.guildId);
+    salas.delete(player.guildId);
+    sala?.oido.cerrar();
+    sala?.hablar.callar();
+  });
+  log("[kate] voz activada");
+}

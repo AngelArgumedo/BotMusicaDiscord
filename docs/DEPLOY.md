@@ -2,6 +2,15 @@
 
 Lavalink y el bot corren como **servicios de usuario de systemd** generados con Quadlet (Podman ≥ 4.4). Los dos usan red `host`; Lavalink escucha solo en `127.0.0.1:2333`, así que **no hay que abrir ningún puerto** en UFW ni en la Security List de Oracle. No hace falta Caddy: el bot solo hace conexiones de salida a Discord.
 
+## Rama `feature/voz-nodelink`: NodeLink y voz
+
+En esta rama **NodeLink sustituye a Lavalink** (puerto 3000, solo loopback) y el mismo bot reproduce música y conversa como Kate. Donde esta guía habla del servicio `lavalink`, aquí es `nodelink`. Además de lo de abajo hacen falta, fuera de git:
+
+- `kate.env` (600): `DISCORD_GUILD_ID`, `NODELINK_PASSWORD` (la misma que `NODELINK_SERVER_PASSWORD` de `nodelink.env`), `GROK_API_KEY`, `FISH_AUDIO_API_KEY`.
+- `data-kate/persona.md`: la personalidad. Ahí queda también la memoria.
+
+`deploy.sh` instala NodeLink, para Lavalink y registra los comandos. Para volver al bot estable: `git switch main && ./deploy/deploy.sh && systemctl --user stop nodelink`.
+
 Requisitos en el servidor: Podman, git y *linger* activo (`sudo loginctl enable-linger $USER`).
 
 ## Primera vez

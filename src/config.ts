@@ -8,6 +8,9 @@ const schema = z.object({
   LAVALINK_HOST: z.string().default("localhost"),
   LAVALINK_PORT: z.coerce.number().default(2333),
   LAVALINK_PASSWORD: z.string().default("youshallnotpass"),
+  // Si el servidor de audio es NodeLink (necesario para la voz), su clave manda.
+  NODELINK_PASSWORD: z.string().optional(),
+  NODE_TYPE: z.enum(["Lavalink", "NodeLink"]).default("Lavalink"),
 });
 
 const parsed = schema.safeParse(process.env);

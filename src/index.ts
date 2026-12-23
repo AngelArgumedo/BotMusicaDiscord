@@ -1,10 +1,11 @@
 import { Client, Events, GatewayIntentBits } from "discord.js";
-import { LavalinkManager } from "lavalink-client";
+import { LavalinkManager, type LavalinkNodeOptions } from "lavalink-client";
 import { config } from "./config.js";
 import { commands } from "./commands/index.js";
 import { registerButtonEvents } from "./events/buttons.js";
 import { registerPlayerEvents } from "./events/player.js";
 import { restoreSessions, saveSessions } from "./services/sessions.js";
+import { hayVoz, registrarVoz } from "./voz/kate.js";
 
 declare module "discord.js" {
   interface Client {
@@ -16,13 +17,16 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
 });
 
+const conVoz = config.NODE_TYPE === "NodeLink" && hayVoz();
+
 client.lavalink = new LavalinkManager({
   nodes: [
     {
       id: "main",
       host: config.LAVALINK_HOST,
       port: config.LAVALINK_PORT,
-      authorization: config.LAVALINK_PASSWORD,
+      authorization: config.NODELINK_PASSWORD ?? config.LAVALINK_PASSWORD,
+      nodeType: config.NODE_TYPE as LavalinkNodeOptions["nodeType"],
     },
   ],
   sendToShard: (guildId, payload) => client.guilds.cache.get(guildId)?.shard.send(payload),
@@ -30,8 +34,9 @@ client.lavalink = new LavalinkManager({
   playerOptions: {
     defaultSearchPlatform: "ytsearch",
     onDisconnect: { autoReconnect: true, destroyPlayer: false },
-    // Tras terminar la cola, esperar 5 min antes de salir del canal.
-    onEmptyQueue: { destroyAfterMs: 5 * 60 * 1000 },
+    // Sin voz, salir 5 min después de acabar la cola. Con voz se queda conversando
+    // hasta que se quede sola o le den /stop.
+    ...(conVoz ? {} : { onEmptyQueue: { destroyAfterMs: 5 * 60 * 1000 } }),
   },
   client: { id: config.DISCORD_CLIENT_ID, username: "BotMusica" },
 });
@@ -43,6 +48,7 @@ client.lavalink.nodeManager
 
 registerPlayerEvents(client);
 registerButtonEvents(client);
+if (conVoz) await registrarVoz(client);
 
 client.on(Events.Raw, (d) => client.lavalink.sendRawData(d));
 

@@ -1,8 +1,8 @@
 # Quadlet (Podman >= 4.4). Genera el servicio de usuario `botmusica.service`.
 [Unit]
 Description=Bot de música para Discord
-Requires=lavalink.service
-After=lavalink.service
+Requires=nodelink.service
+After=nodelink.service
 
 [Container]
 # La imagen se construye en el servidor con deploy/deploy.sh
@@ -10,9 +10,15 @@ Image=localhost/botmusica:latest
 ContainerName=botmusica
 Network=host
 Environment=LAVALINK_HOST=127.0.0.1
-Environment=LAVALINK_PORT=2333
-# DISCORD_TOKEN, DISCORD_CLIENT_ID, LAVALINK_PASSWORD...
+Environment=LAVALINK_PORT=3000
+Environment=NODE_TYPE=NodeLink
+Environment=VOZ_DATA_DIR=/app/voz
+# DISCORD_TOKEN, DISCORD_CLIENT_ID...
 EnvironmentFile=%h/BotMusicaDiscord/.env
+# Voz: DISCORD_GUILD_ID, NODELINK_PASSWORD, GROK_API_KEY, FISH_AUDIO_API_KEY...
+EnvironmentFile=%h/BotMusicaDiscord/kate.env
+# Personalidad (persona.md) y memoria de Kate; no están en git
+Volume=%h/BotMusicaDiscord/data-kate:/app/voz:U
 Volume=%h/BotMusicaDiscord/data:/app/data:U
 
 [Service]

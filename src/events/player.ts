@@ -43,7 +43,7 @@ export function registerPlayerEvents(client: Client): void {
 
   manager.on("queueEnd", (player) => {
     void clearButtons(player.guildId);
-    void sendTo(player.textChannelId, "✅ La cola terminó. Me quedo unos minutos por si añades más.");
+    void sendTo(player.textChannelId, "✅ La cola terminó. Sigo aquí un rato por si quieren más.");
   });
 
   // Si todos los humanos salen del canal de voz, destruir el player.

@@ -27,6 +27,6 @@ export function cargarVozConfig(env: NodeJS.ProcessEnv = process.env): VozConfig
     modeloLlm: env.VOZ_MODELO_LLM?.trim() || "grok-4.20-non-reasoning",
     modeloTts: env.VOZ_MODELO_TTS?.trim() || "s2.1-pro-free",
     keyterms: (env.VOZ_KEYTERMS?.trim() || "Kate").split(",").map((t) => t.trim()).filter(Boolean),
-    dataDir: env.DATA_DIR ?? join(process.cwd(), "data"),
+    dataDir: env.VOZ_DATA_DIR ?? env.DATA_DIR ?? join(process.cwd(), "data"),
   };
 }

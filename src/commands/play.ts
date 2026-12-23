@@ -1,6 +1,8 @@
-import { GuildMember, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { SlashCommandBuilder } from "discord.js";
 import { escapeMd, trackEmbed } from "../utils/format.js";
 import { listProviders, pickProvider } from "../providers/registry.js";
+import { obtenerPlayer } from "../utils/player.js";
+import { hayVoz } from "../voz/kate.js";
 import type { Command } from "./types.js";
 
 export const play: Command = {
@@ -18,34 +20,9 @@ export const play: Command = {
     )
     .setContexts(0),
   async execute(interaction) {
-    const member = interaction.member;
-    const voiceChannel = member instanceof GuildMember ? member.voice.channel : null;
-    if (!voiceChannel) {
-      await interaction.reply({ content: "Entra primero a un canal de voz.", flags: MessageFlags.Ephemeral });
-      return;
-    }
-
-    const manager = interaction.client.lavalink;
-    if (!manager.useable) {
-      await interaction.reply({ content: "El servidor de audio no está disponible ahora mismo.", flags: MessageFlags.Ephemeral });
-      return;
-    }
-
-    let player = manager.getPlayer(interaction.guildId!);
-    if (player && player.voiceChannelId !== voiceChannel.id) {
-      await interaction.reply({ content: "Ya estoy reproduciendo en otro canal de voz.", flags: MessageFlags.Ephemeral });
-      return;
-    }
-
+    const player = await obtenerPlayer(interaction);
+    if (!player) return;
     await interaction.deferReply();
-
-    player ??= manager.createPlayer({
-      guildId: interaction.guildId!,
-      voiceChannelId: voiceChannel.id,
-      textChannelId: interaction.channelId,
-      selfDeaf: true,
-      volume: 80,
-    });
     if (!player.connected) await player.connect();
 
     const query = interaction.options.getString("busqueda", true);
@@ -53,7 +30,7 @@ export const play: Command = {
     const result = await provider.resolve(player, query, interaction.user);
 
     if (result.loadType === "error" || result.loadType === "empty" || !result.tracks.length) {
-      if (!player.queue.current && !player.queue.tracks.length) await player.destroy();
+      if (!player.queue.current && !player.queue.tracks.length && !hayVoz()) await player.destroy();
       const shown = /^https?:\/\//i.test(query) ? `<${query}>` : `**${escapeMd(query)}**`;
       if (result.loadType === "error") {
         console.error(`[play] error al cargar "${query}":`, result.exception?.message);

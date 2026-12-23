@@ -1,10 +1,24 @@
 // Las órdenes de música que Kate puede dar. No sabe de NodeLink ni de Lavalink:
 // quien la use implementa `ControlMusica`.
-import type { Cola } from "./cola.js";
 import type { Herramienta } from "./llm.js";
 
+export interface Pista {
+  encoded: string;
+  title: string;
+}
+
+export interface Cola {
+  /** ¿Hay una canción puesta (sonando o en pausa)? */
+  readonly sonando: boolean;
+  titulos(): string[];
+  poner(pista: Pista): Promise<void>;
+  agregar(pista: Pista): Promise<void>;
+  siguiente(): Promise<void>;
+  detener(): Promise<void>;
+}
+
 export interface ControlMusica {
-  buscar(consulta: string): Promise<{ encoded: string; title: string }>;
+  buscar(consulta: string): Promise<Pista>;
   cola: Cola;
   pausar(pausada: boolean): Promise<void>;
   volumen(): number;

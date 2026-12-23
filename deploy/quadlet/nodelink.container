@@ -1,8 +1,8 @@
 # NodeLink (https://github.com/PerformanC/NodeLink): servidor de audio compatible con el
 # protocolo Lavalink v4, con recepción de voz, mezclador de capas y ducking.
-# PRUEBA en la rama feature/voz-nodelink: corre junto a Lavalink, sin sustituirlo.
+# Sustituye a Lavalink.
 [Unit]
-Description=NodeLink (prueba: voz entrante, mezcla y ducking)
+Description=NodeLink (audio, voz entrante y mezcla)
 After=network-online.target ytcipher.service
 Wants=network-online.target ytcipher.service
 
@@ -39,7 +39,7 @@ Environment=NODELINK_SOURCES_YOUTUBE_CIPHER_URL=http://127.0.0.1:8001
 # Sin endpoint externo de tokens de Spotify (usa nuestras credenciales).
 Environment=NODELINK_SOURCES_SPOTIFY_EXTERNALAUTHURL=
 
-# Token del cipher (NodeLink no lo lee de una variable de entorno); lo genera spike-nodelink.sh.
+# Token del cipher (NodeLink no lo lee de una variable de entorno); lo genera nodelink.sh.
 Volume=%h/BotMusicaDiscord/nodelink-config.js:/app/config.js
 
 # NODELINK_SERVER_PASSWORD, credenciales de Spotify, token de cifrado y OAuth de YouTube

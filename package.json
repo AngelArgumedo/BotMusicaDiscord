@@ -9,7 +9,6 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "deploy": "tsx src/deploy-commands.ts",
-    "spike": "tsx src/spike/nodelink-spike.ts",
     "test": "tsx --test test/voz/*.test.ts"
   },
   "engines": {
