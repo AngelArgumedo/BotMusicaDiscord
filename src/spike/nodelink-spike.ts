@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { Client, Events, GatewayIntentBits, GuildMember, MessageFlags, REST, Routes } from "discord.js";
 import "dotenv/config";
 import WebSocket from "ws";
-import { Hablar } from "./hablar.js";
+import { Hablar, MAX_SEGUNDOS } from "./hablar.js";
 
 const NODELINK = process.env.NODELINK_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.NODELINK_PASSWORD ?? "";
@@ -80,10 +80,13 @@ let musicVolume = 80; // volumen "normal" de la música (lo que pide el usuario)
 let activeMixes = 0;
 let currentVolume = 80; // lo último que le mandamos al reproductor
 
+let rampa = 0; // una rampa nueva cancela la anterior: si no, se pisan y queda un volumen a medias
+
 async function rampVolume(to: number, ms = 350) {
+  const mia = ++rampa;
   const from = currentVolume;
   const steps = 5;
-  for (let k = 1; k <= steps; k++) {
+  for (let k = 1; k <= steps && mia === rampa; k++) {
     const v = Math.round(from + ((to - from) * k) / steps);
     await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { volume: v }).catch(() => undefined);
     currentVolume = v;
@@ -186,6 +189,7 @@ function onVoiceFrame(buf: Buffer) {
     utterances.set(key, { chunks: [], bytes: 0, startedAt: Date.now() });
   } else if (f.op === FRAME.data) {
     const u = utterances.get(key) ?? { chunks: [], bytes: 0, startedAt: Date.now() };
+    if (u.bytes >= MAX_SEGUNDOS * 48_000 * 4) return; // tope de memoria y de gasto
     u.chunks.push(f.payload);
     u.bytes += f.payload.length;
     utterances.set(key, u);
@@ -321,6 +325,7 @@ client.on(Events.InteractionCreate, async (i) => {
     } else if (sub === "volumen") {
       const n = i.options.getInteger("nivel", true);
       musicVolume = n;
+      rampa++;
       if (activeMixes === 0) {
         await api("PATCH", `/v4/sessions/${sessionId}/players/${GUILD_ID}`, { volume: n });
         currentVolume = n;

@@ -30,12 +30,15 @@ export interface Reproductor {
 
 const PUERTO = Number(process.env.VOZ_HTTP_PORT ?? 8765);
 const MIN_SEGUNDOS = 0.45; // "Kate" a secas es muy corto
+export const MAX_SEGUNDOS = 20; // lo que pase de aquí no se envía a transcribir
+const MAX_STT_A_LA_VEZ = 3;
 const MIN_RMS = 150;
 const ESPERA_MAX_MS = 60_000;
 
 export class Hablar {
   activo = false;
   private ocupado = false;
+  private transcribiendo = 0;
   private corte: AbortController | null = null;
   private readonly despertador = new Despertador();
   private entorno: Entorno | null = null;
@@ -61,7 +64,7 @@ export class Hablar {
         ...(rango && { "Content-Range": `bytes ${desde}-${hasta}/${mp3.length}` }),
       });
       res.end(req.method === "HEAD" ? undefined : mp3.subarray(desde, hasta + 1));
-    }).listen(PUERTO, "127.0.0.1");
+    }).listen(PUERTO, "127.0.0.1").unref(); // no debe ser lo que mantenga vivo el proceso
   }
 
   /** Carga claves, memoria y personalidad la primera vez que se activa. */
@@ -106,20 +109,26 @@ export class Hablar {
 
   async frase(quien: Quien, pcm: Buffer): Promise<void> {
     if (!this.activo || !this.entorno) return;
+    pcm = pcm.subarray(0, MAX_SEGUNDOS * 48_000 * 4);
     const segundos = pcm.length / (48_000 * 4);
     let suma = 0;
     for (let i = 0; i + 1 < pcm.length; i += 2) suma += pcm.readInt16LE(i) ** 2;
     const rms = Math.sqrt(suma / Math.max(1, pcm.length / 2));
     if (segundos < MIN_SEGUNDOS || rms < MIN_RMS) return;
 
+    if (this.transcribiendo >= MAX_STT_A_LA_VEZ) return this.r.log("[kate] demasiadas frases a la vez: descarto una");
+
     // Se transcribe ANTES de ocuparse: la charla entre amigos no debe tapar a
     // quien sí la está llamando.
     const wav = pcm48kEstereoAWav16kMono(pcm);
     let texto: string;
+    this.transcribiendo++;
     try {
       texto = await transcribir(this.entorno.cfg, wav);
     } catch (err) {
       return this.r.log("[kate] error al transcribir:", (err as Error).message);
+    } finally {
+      this.transcribiendo--;
     }
     // Lo que no va con ella no se guarda ni se escribe en el log.
     if (!texto || !this.activo || !this.despertador.atiende(quien.persona, texto)) return;
@@ -130,55 +139,64 @@ export class Hablar {
     this.corte = new AbortController();
     const { signal } = this.corte;
     let bajada = false;
+    let sonando: Promise<void> = Promise.resolve();
     try {
       for await (const e of turno(this.entorno, quien, { texto }, signal)) {
         if (e.tipo === "oracion") this.r.log(`[kate] Kate: ${e.crudo}`);
         else if (e.tipo === "aviso") this.r.log(`[kate] sin voz: ${e.texto}`);
         else if (e.tipo === "audio") {
+          // Una oración por delante: esta se carga mientras suena la anterior.
+          const cargada = this.cargar(e.mp3);
+          cargada.catch(() => {}); // el error sale al esperarla
+          await sonando;
           if (this.musica && !bajada) {
             await this.r.bajarMusica();
             bajada = true;
           }
-          await this.sonar(e.mp3, signal);
+          sonando = cargada.then((encoded) => this.sonar(encoded, signal));
+          sonando.catch(() => {});
         } else if (e.tipo === "fin") this.r.log(`[kate] fin: primer audio ${e.ms.primerAudio} ms | total ${e.ms.total} ms`);
       }
+      await sonando;
     } catch (err) {
       this.r.log("[kate] error:", (err as Error).message);
     } finally {
+      await sonando.catch(() => {}); // si falló el modelo, dejar acabar lo que suena
+      this.audios.clear();
       if (bajada) await this.r.subirMusica();
       this.capasTerminadas.clear();
       this.ocupado = false;
     }
   }
 
-  /** Reproduce un mp3 y vuelve cuando terminó de sonar. */
-  private async sonar(mp3: Buffer, signal: AbortSignal): Promise<void> {
-    if (signal.aborted) return;
+  /** Publica el mp3 y deja que NodeLink lo lea. Devuelve la pista lista para sonar. */
+  private async cargar(mp3: Buffer): Promise<string> {
     const nombre = `${randomUUID()}.mp3`;
-    this.audios.set(nombre, mp3);
-    try {
-      const url = `http://127.0.0.1:${PUERTO}/${nombre}`;
-      const res = await this.r.api<{ loadType: string; data: any }>("GET", `/v4/loadtracks?identifier=${encodeURIComponent(url)}`);
-      const encoded: string | undefined = res.data?.encoded;
-      if (!encoded) throw new Error(`NodeLink no pudo leer el mp3 (${res.loadType} ${res.data?.message ?? ""})`);
+    this.audios.set(nombre, mp3); // se borran todos al acabar el turno
+    const url = `http://127.0.0.1:${PUERTO}/${nombre}`;
+    const res = await this.r.api<{ loadType: string; data: any }>("GET", `/v4/loadtracks?identifier=${encodeURIComponent(url)}`);
+    const encoded: string | undefined = res.data?.encoded;
+    if (!encoded) throw new Error(`NodeLink no pudo leer el mp3 (${res.loadType} ${res.data?.message ?? ""})`);
+    return encoded;
+  }
 
-      if (!this.musica) return await this.sonarComoPista(encoded, 0);
+  /** Reproduce una pista de voz y vuelve cuando terminó de sonar. */
+  private async sonar(encoded: string, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return;
+    if (!this.musica) return await this.sonarComoPista(encoded, 0);
 
-      const inicio = Date.now();
-      const { id } = await this.r.api<{ id: string }>("POST", `${this.r.ruta()}/mix`, { track: { encoded }, volume: 1.0 });
-      await this.esperar((avisar) => {
-        if (this.capasTerminadas.has(id)) avisar();
-        else this.capas.set(id, avisar);
-      });
-      this.capas.delete(id);
-      // La canción acabó debajo de la frase: seguir desde donde iba.
-      if (!this.musica && !signal.aborted) {
-        const posicion = Date.now() - inicio;
-        this.r.log(`[kate] la canción acabó: sigo como pista principal desde ${posicion} ms`);
-        await this.sonarComoPista(encoded, posicion);
-      }
-    } finally {
-      this.audios.delete(nombre);
+    const inicio = Date.now();
+    const { id } = await this.r.api<{ id: string }>("POST", `${this.r.ruta()}/mix`, { track: { encoded }, volume: 1.0 });
+    await this.esperar((avisar) => {
+      if (this.capasTerminadas.has(id)) avisar();
+      else this.capas.set(id, avisar);
+    });
+    this.capas.delete(id);
+    // La canción acabó debajo de la frase: seguir desde donde iba.
+    if (!this.musica && !signal.aborted) {
+      const posicion = Date.now() - inicio;
+      this.r.log(`[kate] la canción acabó: sigo como pista principal desde ${posicion} ms`);
+      await this.sonarComoPista(encoded, posicion);
     }
   }
 

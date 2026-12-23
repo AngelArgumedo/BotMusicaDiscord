@@ -98,6 +98,7 @@ export async function* turno(
 
   type Frase = { crudo: string; audio: Promise<{ mp3: Buffer } | { error: Error }> };
   const frases = cola<Frase>();
+  let fallo: unknown; // se relanza al final, después de recordar lo dicho
   const escribiendo = (async () => {
     try {
       for await (const crudo of oraciones(e.cfg, conversacion(e, quien, texto), signal)) {
@@ -111,8 +112,7 @@ export async function* turno(
       frases.cerrar();
     }
   })();
-  // El error se recoge abajo; esto evita el aviso de promesa sin manejar.
-  escribiendo.catch(() => {});
+  const terminado = escribiendo.catch((error: unknown) => (fallo = error));
 
   const dichas: string[] = [];
   let n = 0;
@@ -130,7 +130,7 @@ export async function* turno(
     tiempos.primerAudio ||= ms();
     yield { tipo: "audio", n, mp3: r.mp3 };
   }
-  if (!signal?.aborted) await escribiendo; // si el modelo falló, que se sepa
+  if (!signal?.aborted) await terminado;
 
   // Se recuerda solo lo que alcanzó a decir.
   const nombre = nombreSeguro(quien.nombre);
@@ -141,5 +141,6 @@ export async function* turno(
       .then((h) => h.length && e.memoria.aprender(quien.persona, h))
       .catch((err: Error) => console.warn("[voz] no pude extraer hechos:", err.message));
   }
+  if (fallo && !signal?.aborted) throw fallo;
   yield { tipo: "fin", cortado: signal?.aborted ?? false, ms: { ...tiempos, total: ms() } };
 }

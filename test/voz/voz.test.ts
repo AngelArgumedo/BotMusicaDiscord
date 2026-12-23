@@ -130,3 +130,26 @@ test("solo contesta cuando la llaman", () => {
   d.atiende("1", "Kate", 10_000);
   assert.ok(!d.atiende("1", "nada", 30_000)); // caducó
 });
+
+test("si el modelo falla a mitad, se recuerda lo que alcanzó a decir", async () => {
+  simular();
+  const conModeloBueno = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (!String(url).includes("chat/completions")) return conModeloBueno(url, init);
+    const linea = `data: ${JSON.stringify({ choices: [{ delta: { content: "Primera." } }] })}\n\n`;
+    let enviado = false;
+    return new Response(
+      new ReadableStream({
+        pull(c) {
+          if (enviado) return c.error(new Error("se cortó"));
+          enviado = true;
+          c.enqueue(new TextEncoder().encode(linea));
+        },
+      }),
+    );
+  }) as typeof fetch;
+  const e = await entorno();
+
+  await assert.rejects(juntar(turno(e, ana, { texto: "hola" })), /se cortó/);
+  assert.equal(e.memoria.historial("s1")[0]?.kate, "Primera.");
+});
