@@ -21,3 +21,12 @@ journalctl --user -u botmusica -o cat | jq -R -c 'fromjson? | select(.primerAudi
 
 ## Ver lo que se dice
 Por defecto **no** se guarda lo que le dicen a Kate ni lo que contesta. Para depurar, añade `LOG_LEVEL=debug` a `kate.env`, ejecuta `systemctl --user restart botmusica` y quítalo al terminar.
+
+## Estado del servidor (Beszel)
+CPU, memoria, disco, contenedores y servicios del sistema, con historial. Se instala en el servidor con `./deploy/monitoreo.sh` (sus datos quedan en `~/beszel`, fuera del repo).
+
+```bash
+ssh -N -L 8090:127.0.0.1:8090 oracle-server
+```
+
+Luego entra a http://localhost:8090. La primera vez pide crear la cuenta de administrador; después, **Add System** con *Host/IP* `/beszel_socket/beszel.sock`.

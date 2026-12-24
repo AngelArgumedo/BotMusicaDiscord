@@ -1,0 +1,29 @@
+# Beszel, agente: lee CPU, memoria, disco, contenedores y servicios del sistema.
+[Unit]
+Description=Beszel (agente)
+Requires=podman.socket
+After=podman.socket beszel.service
+
+[Container]
+Image=docker.io/henrygd/beszel-agent@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
+ContainerName=beszel-agent
+# Red del servidor para medir su tráfico. No abre ningún puerto: el hub le habla por un socket.
+Network=host
+# Con el usuario real: D-Bus (servicios del sistema) lo exige.
+UserNS=keep-id
+User=%U
+Environment=LISTEN=/beszel_socket/beszel.sock
+# KEY: la clave pública del hub
+EnvironmentFile=%h/beszel/agent.env
+Volume=%h/beszel/socket:/beszel_socket
+Volume=%h/beszel/agent:/var/lib/beszel-agent
+# Ojo: el socket de Podman da control sobre los contenedores.
+Volume=%t/podman/podman.sock:/var/run/docker.sock
+Volume=/var/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

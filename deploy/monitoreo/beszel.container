@@ -1,0 +1,21 @@
+# Beszel (https://beszel.dev), hub: la web con el estado del servidor. Se instala con deploy/monitoreo.sh.
+[Unit]
+Description=Beszel (monitoreo del servidor)
+
+[Container]
+# Versión fija (0.21.2)
+Image=docker.io/henrygd/beszel@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2
+ContainerName=beszel
+# Solo desde el propio servidor: se entra con un túnel SSH.
+PublishPort=127.0.0.1:8090:8090
+Environment=APP_URL=http://localhost:8090
+# Fuera del repo: es de todo el servidor, no del bot
+Volume=%h/beszel/data:/beszel_data
+Volume=%h/beszel/socket:/beszel_socket
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
