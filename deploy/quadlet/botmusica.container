@@ -1,7 +1,8 @@
 # Quadlet (Podman >= 4.4). Genera el servicio de usuario `botmusica.service`.
 [Unit]
 Description=Bot de música para Discord
-Requires=nodelink.service
+# Wants y no Requires: si NodeLink se reinicia, el bot sigue vivo y reconecta.
+Wants=nodelink.service
 After=nodelink.service
 
 [Container]
@@ -20,6 +21,13 @@ EnvironmentFile=%h/BotMusicaDiscord/kate.env
 # Personalidad (persona.md) y memoria de Kate; no están en git
 Volume=%h/BotMusicaDiscord/data-kate:/app/voz:U
 Volume=%h/BotMusicaDiscord/data:/app/data:U
+
+# Si el bot se congela (deja de dar señal de vida), se mata y systemd lo levanta.
+HealthCmd=find /tmp/vivo -mmin -2 | grep -q .
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=90s
+HealthOnFailure=kill
 
 [Service]
 Restart=always

@@ -18,10 +18,13 @@ const { cargarVozConfig } = await import("../../src/voz/config.js");
 const { Memoria } = await import("../../src/voz/memoria.js");
 const { herramientasMusica } = await import("../../src/voz/musica.js");
 const { controlDePlayer } = await import("../../src/voz/control.js");
+const { Frases } = await import("../../src/voz/frases.js");
+const { ordenDirecta } = await import("../../src/voz/ordenes.js");
 
 const cfg = cargarVozConfig();
 const entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: "Eres Kate." };
 const altavoz = new Altavoz();
+const frases = new Frases(cfg);
 
 function control(pasos: string[], cola: string[] = [], sonando = false): ControlMusica {
   return {
@@ -66,6 +69,7 @@ test("con música: carga por adelantado, baja una vez, devuelve el volumen y ret
     musica: () => control([]),
     ruta: () => "/player",
     log: () => {},
+    avisar: () => {},
     estado: () => "sonando",
     volumen: () => 80,
     api: async <T>(method: string, _path: string, body?: any) => {
@@ -79,15 +83,16 @@ test("con música: carga por adelantado, baja una vez, devuelve el volumen y ret
       setTimeout(() => {
         pasos.push(`termina ${id}`);
         hablar.evento({ type: "MixEndedEvent", mixId: id }, () => {});
+        // La canción acaba justo después de la última frase, con Kate todavía ocupada.
+        if (id === "capa2") setTimeout(() => {
+          const retenido = hablar.evento({ type: "TrackEndEvent", reason: "finished" }, () => void pasos.push("siguiente"));
+          pasos.push(retenido ? "retenida" : "perdida");
+        }, 5);
       }, 40);
       return { id } as T;
     },
-  }, altavoz, entorno);
+  }, altavoz, entorno, frases);
 
-  setTimeout(() => {
-    const retenido = hablar.evento({ type: "TrackEndEvent", reason: "finished" }, () => void pasos.push("siguiente"));
-    pasos.push(retenido ? "retenida" : "perdida");
-  }, 450);
   await hablar.frase(ana("s1"), pcm);
 
   assert.ok(pasos.includes("retenida"), pasos.join(", "));
@@ -109,6 +114,7 @@ test("sin música: la voz es la pista principal, la cola no ve sus eventos y la 
     musica: () => control(pasos),
     ruta: () => "/player",
     log: () => {},
+    avisar: () => {},
     estado: () => "nada",
     volumen: () => 80,
     api: async <T>(method: string, _path: string, body?: any) => {
@@ -123,7 +129,7 @@ test("sin música: la voz es la pista principal, la cola no ve sus eventos y la 
       }
       return {} as T;
     },
-  }, altavoz, entorno);
+  }, altavoz, entorno, frases);
   await hablar.frase(ana("s2"), pcm);
 
   assert.deepEqual(pasos, ["buscar El preso", "habla", "termina de hablar", "poner El preso"]);
@@ -179,4 +185,94 @@ test("sobre el reproductor real: agregar encola, poner salta a la nueva y detene
   await c.cola.detener();
   assert.deepEqual(c.cola.titulos(), []);
   assert.equal(pasos.at(-1), "para");
+});
+
+test("órdenes directas: solo si la frase es exactamente eso", () => {
+  for (const [texto, orden] of [
+    ["Kate, siguiente canción.", "siguiente"], ["Kate, cállate", "callar"], ["Oye Kate, pausa la música porfa", "pausa"],
+    ["Kate, súbele", "subir"], ["Kate, bájale a la música", "bajar"], ["Kate, continúa", "reanudar"],
+    ["Kate, pon la siguiente de Fruko", null], ["Kate, ¿por qué te callas?", null], ["Kate, quita la música", null],
+  ] as const) assert.equal(ordenDirecta(texto), orden, texto);
+});
+
+/** Una Kate sin música, cuyo audio principal termina solo. */
+function kateSola(avisos: string[], pasos: string[], opciones: { sinReproducir?: boolean; control?: ControlMusica } = {}) {
+  const hablar: InstanceType<typeof Hablar> = new Hablar({
+    musica: () => opciones.control ?? control(pasos),
+    ruta: () => "/player",
+    log: () => {},
+    avisar: (t) => void avisos.push(t),
+    estado: () => "nada",
+    volumen: () => 80,
+    api: async <T>(method: string, _path: string, body?: any) => {
+      if (method === "GET") {
+        if (opciones.sinReproducir) throw new Error("NodeLink caído");
+        return { loadType: "track", data: { encoded: "voz" } } as T;
+      }
+      if (body?.track) {
+        pasos.push("habla");
+        setTimeout(() => hablar.evento({ type: "TrackEndEvent", reason: "finished", track: { info: { uri: "http://127.0.0.1:0/x.mp3" } } }, () => {}), 10);
+      }
+      return {} as T;
+    },
+  }, altavoz, entorno, new Frases(cfg));
+  return hablar;
+}
+
+test("si falla el modelo, Kate lo dice con la frase de respaldo", async () => {
+  simular("Kate, cuéntame algo", () => new Response("boom", { status: 500 }));
+  const avisos: string[] = [];
+  const pasos: string[] = [];
+  await kateSola(avisos, pasos).frase(ana("f1"), pcm);
+  assert.deepEqual(pasos, ["habla"]);
+  assert.deepEqual(avisos, []);
+});
+
+test("si no se puede reproducir, la respuesta llega por escrito", async () => {
+  simular("Kate, hola", () => sse([{ content: "Todo bien." }]));
+  const avisos: string[] = [];
+  await kateSola(avisos, [], { sinReproducir: true }).frase(ana("f2"), pcm);
+  assert.deepEqual(avisos, ["💬 Kate: Todo bien."]);
+});
+
+test("si falla la transcripción dos veces, avisa una sola vez", async () => {
+  globalThis.fetch = (async () => new Response("no", { status: 500 })) as typeof fetch;
+  const avisos: string[] = [];
+  const hablar = kateSola(avisos, []);
+  for (let i = 0; i < 4; i++) await hablar.frase(ana("f3"), pcm);
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0]!, /no puedo oírlos/);
+});
+
+test("'siguiente' no pasa por el modelo; sin cola lo explica", async () => {
+  let modelo = 0;
+  simular("Kate, siguiente", () => (modelo++, sse([])));
+  const pasos: string[] = [];
+  await kateSola([], pasos, { control: control(pasos, ["B"], true) }).frase(ana("f4"), pcm);
+  assert.deepEqual(pasos, ["poner B"]);
+  await kateSola([], pasos, { control: control(pasos, [], true) }).frase(ana("f5"), pcm);
+  assert.equal(pasos.at(-1), "habla");
+  assert.equal(modelo, 0);
+});
+
+test("lo que piden mientras está ocupada se atiende después, y 'cállate' la corta", async () => {
+  const preguntas: string[] = [];
+  let turnoStt = 0;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (String(url).endsWith("/stt")) return Response.json({ text: ["Kate, uno", "Kate, dos", "Kate, tres", "Kate, cállate"][turnoStt++], duration: 1, language: "es" });
+    if (String(url).includes("fish.audio")) return new Response("mp3");
+    const cuerpo = JSON.parse(String(init.body));
+    if (!cuerpo.stream) return Response.json({ choices: [{ message: { content: "[]" } }] });
+    preguntas.push(cuerpo.messages.at(-1).content);
+    return sse([{ content: "Vale." }]);
+  }) as typeof fetch;
+  const hablar = kateSola([], []);
+  const primera = hablar.frase(ana("f6"), pcm);
+  await hablar.frase(ana("f6"), pcm);
+  await primera;
+  assert.deepEqual(preguntas, ["Ana: Kate, uno", "Ana: Kate, dos"]);
+
+  const tercera = hablar.frase(ana("f6"), pcm);
+  await hablar.frase(ana("f6"), pcm);
+  await tercera;
 });

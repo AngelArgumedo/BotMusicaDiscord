@@ -17,6 +17,7 @@ export async function transcribir(cfg: VozConfig, wav: Buffer, signal?: AbortSig
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.xaiKey}` },
     body: form,
+    timeoutMs: 8_000,
     signal,
   });
   const datos = (await res.json().catch(() => {

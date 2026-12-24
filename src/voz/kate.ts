@@ -5,6 +5,7 @@ import { pickProvider } from "../providers/registry.js";
 import { Altavoz } from "./altavoz.js";
 import { cargarVozConfig } from "./config.js";
 import { controlDePlayer } from "./control.js";
+import { Frases } from "./frases.js";
 import { Hablar } from "./hablar.js";
 import { Memoria } from "./memoria.js";
 import { Oido } from "./oido.js";
@@ -22,6 +23,8 @@ export async function registrarVoz(client: Client): Promise<void> {
   const cfg = cargarVozConfig();
   const entorno: Entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };
   const altavoz = new Altavoz();
+  const frases = new Frases(cfg);
+  void frases.precargar(); // tenerlas en disco antes de que hagan falta
   const salas = new Map<string, { hablar: Hablar; oido: Oido }>();
   const manager = client.lavalink;
 
@@ -58,6 +61,11 @@ export async function registrarVoz(client: Client): Promise<void> {
       return resultado.loadType === "error" || resultado.loadType === "empty" ? [] : (resultado.tracks as Track[]);
     };
 
+    const avisar = (texto: string) => {
+      const canal = player.textChannelId ? client.channels.cache.get(player.textChannelId) : null;
+      if (canal?.isTextBased() && "send" in canal) void canal.send(texto.slice(0, 1900)).catch(() => undefined);
+    };
+
     const hablar = new Hablar(
       {
         api: (method, path, body) => pedir(player.node as LavalinkNode, method, path, body),
@@ -65,10 +73,12 @@ export async function registrarVoz(client: Client): Promise<void> {
         estado: () => (!player.queue.current ? "nada" : player.paused ? "pausada" : "sonando"),
         volumen: () => player.volume,
         musica: (quien) => controlDePlayer(player, buscar(quien.persona)),
+        avisar,
         log,
       },
       altavoz,
       entorno,
+      frases,
     );
 
     const oido = new Oido(
@@ -86,12 +96,7 @@ export async function registrarVoz(client: Client): Promise<void> {
     );
     salas.set(guildId, { hablar, oido });
 
-    const canal = player.textChannelId ? client.channels.cache.get(player.textChannelId) : null;
-    if (canal?.isTextBased() && "send" in canal) {
-      void canal
-        .send("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya.")
-        .catch(() => undefined);
-    }
+    avisar("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya.");
   };
 
   manager.on("playerCreate", entrar);

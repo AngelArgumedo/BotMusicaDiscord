@@ -18,13 +18,14 @@ interface Session {
   tracks: Track[];
 }
 
-function snapshot(client: Client): Session[] {
+export function snapshot(client: Client): Session[] {
   const sessions: Session[] = [];
   for (const player of client.lavalink.players.values()) {
     if (!player.voiceChannelId) continue;
     // Las pistas sin resolver no se pueden persistir, se descartan.
     const tracks = player.queue.tracks.filter((t): t is Track => "encoded" in t && !!t.encoded);
-    if (!player.queue.current && !tracks.length) continue;
+    // Con voz, un player sin canciones también cuenta: Kate está conversando en él.
+    if (!player.queue.current && !tracks.length && !hayVoz()) continue;
     sessions.push({
       guildId: player.guildId,
       voiceChannelId: player.voiceChannelId,
@@ -50,10 +51,10 @@ export async function saveSessions(client: Client): Promise<void> {
 }
 
 /** Recupera las colas guardadas y reanuda la reproducción donde se quedó. */
-export async function restoreSessions(client: Client): Promise<void> {
+export async function restoreSessions(client: Client, guardadas?: Session[]): Promise<void> {
   let sessions: Session[];
   try {
-    sessions = JSON.parse(await readFile(FILE, "utf8")) as Session[];
+    sessions = guardadas ?? (JSON.parse(await readFile(FILE, "utf8")) as Session[]);
   } catch {
     return; // sin archivo o corrupto: nada que restaurar
   }
@@ -73,11 +74,34 @@ export async function restoreSessions(client: Client): Promise<void> {
       });
       await player.connect();
       await player.setRepeatMode(s.repeatMode);
-      await player.queue.add([...(s.current ? [s.current] : []), ...s.tracks]);
-      await player.play({ position: s.position, paused: s.paused });
+      const pistas = [...(s.current ? [s.current] : []), ...s.tracks];
+      if (pistas.length) {
+        await player.queue.add(pistas);
+        await player.play({ position: s.position, paused: s.paused });
+      }
       console.log(`[sessions] restaurada la cola de ${guild.name} (${s.tracks.length + (s.current ? 1 : 0)} pistas)`);
     } catch (err) {
       console.error(`[sessions] no pude restaurar ${s.guildId}:`, err);
     }
   }
+}
+
+/**
+ * Si el servidor de audio se reinicia, pierde los reproductores y el bot no se
+ * entera. Al reconectar se recrean con la misma cola y en el mismo punto.
+ */
+export function recuperarTrasCaida(client: Client): void {
+  let caido = false;
+  client.lavalink.nodeManager.on("disconnect", () => void (caido = true));
+  client.lavalink.nodeManager.on("raw", (_node, payload) => {
+    if (!caido || (payload as { op?: string }).op !== "ready") return;
+    caido = false;
+    void (async () => {
+      await new Promise((r) => setTimeout(r, 1_000)); // que la librería apunte la sesión nueva
+      const sesiones = snapshot(client);
+      for (const player of [...client.lavalink.players.values()]) await player.destroy("node-restart").catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 2_000)); // que Discord registre la salida del canal
+      await restoreSessions(client, sesiones);
+    })().catch((e) => console.error("[sessions] recuperación:", e));
+  });
 }

@@ -23,7 +23,7 @@ function peticion(cfg: VozConfig, mensajes: Mensaje[], stream: boolean, signal?:
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.xaiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model: cfg.modeloLlm, messages: mensajes, max_tokens: 200, stream, ...(tools && { tools }) }),
-    timeoutMs: 30_000,
+    timeoutMs: 15_000,
     signal,
   });
 }

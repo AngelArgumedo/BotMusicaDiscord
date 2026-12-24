@@ -4,7 +4,8 @@ import { config } from "./config.js";
 import { commands } from "./commands/index.js";
 import { registerButtonEvents } from "./events/buttons.js";
 import { registerPlayerEvents } from "./events/player.js";
-import { restoreSessions, saveSessions } from "./services/sessions.js";
+import { writeFile } from "node:fs/promises";
+import { recuperarTrasCaida, restoreSessions, saveSessions } from "./services/sessions.js";
 import { hayVoz, registrarVoz } from "./voz/kate.js";
 
 declare module "discord.js" {
@@ -26,6 +27,9 @@ client.lavalink = new LavalinkManager({
       host: config.LAVALINK_HOST,
       port: config.LAVALINK_PORT,
       authorization: config.NODELINK_PASSWORD ?? config.LAVALINK_PASSWORD,
+      // Sin rendirse nunca: por defecto abandona tras 5 intentos.
+      retryAmount: 1_000_000,
+      retryDelay: 5_000,
       nodeType: config.NODE_TYPE as LavalinkNodeOptions["nodeType"],
     },
   ],
@@ -48,6 +52,7 @@ client.lavalink.nodeManager
 
 registerPlayerEvents(client);
 registerButtonEvents(client);
+recuperarTrasCaida(client);
 if (conVoz) await registrarVoz(client);
 
 client.on(Events.Raw, (d) => client.lavalink.sendRawData(d));
@@ -59,6 +64,10 @@ client.once(Events.ClientReady, async (c) => {
   // Esperar a que haya un nodo conectado antes de restaurar colas.
   for (let i = 0; i < 20 && !client.lavalink.useable; i++) await new Promise((r) => setTimeout(r, 500));
   if (client.lavalink.useable) await restoreSessions(client);
+  // Señal de vida para el chequeo de salud del contenedor: si el proceso se congela, lo reinician.
+  setInterval(() => {
+    if (client.isReady()) void writeFile("/tmp/vivo", "").catch(() => undefined);
+  }, 15_000).unref();
   setInterval(() => void saveSessions(client).catch((e) => console.error("[sessions] guardado:", e)), 60_000).unref();
 });
 

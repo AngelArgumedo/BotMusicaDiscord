@@ -7,7 +7,8 @@ After=network-online.target ytcipher.service
 Wants=network-online.target ytcipher.service
 
 [Container]
-Image=ghcr.io/performanc/nodelink:latest
+# Versión fija (3.10.0): actualizar a propósito, no porque alguien publicó algo nuevo.
+Image=ghcr.io/performanc/nodelink@sha256:f06901939a2408d07f94eb7450f7ddb2225875969dd37e2d4e71ce21b4976174
 ContainerName=nodelink
 Network=host
 
@@ -46,7 +47,7 @@ Volume=%h/BotMusicaDiscord/nodelink-config.js:/app/config.js
 EnvironmentFile=%h/BotMusicaDiscord/nodelink.env
 
 [Service]
-Restart=on-failure
+Restart=always
 RestartSec=10
 TimeoutStartSec=300
 

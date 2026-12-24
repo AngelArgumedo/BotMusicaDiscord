@@ -10,7 +10,9 @@
 import { PREFIJO, type Altavoz } from "./altavoz.js";
 import { pcm48kEstereoAWav16kMono } from "./audio.js";
 import { Despertador } from "./despertar.js";
+import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
+import { ordenDirecta, type Orden } from "./ordenes.js";
 import { transcribir } from "./stt.js";
 import { turno, type Entorno, type Quien } from "./turno.js";
 
@@ -23,6 +25,8 @@ export interface Reproductor {
   /** El volumen normal de la música. */
   volumen(): number;
   musica(quien: Quien): ControlMusica;
+  /** Mensaje en el canal de texto, para lo que no se puede decir por voz. */
+  avisar(texto: string): void;
   log(...a: unknown[]): void;
 }
 
@@ -39,7 +43,9 @@ const MIN_SEGUNDOS = 0.45; // "Kate" a secas es muy corto
 const MAX_SEGUNDOS = 20; // lo que pase de aquí no se envía a transcribir
 const MAX_STT_A_LA_VEZ = 3;
 const MIN_RMS = 150;
-const ESPERA_MAX_MS = 60_000;
+const ESPERA_MAX_MS = 30_000; // por si se pierde el aviso de que terminó de sonar
+const ESPERA_PETICION_MS = 20_000; // lo que aguanta una petición hecha mientras estaba ocupada
+const AVISO_CADA_MS = 5 * 60_000;
 
 export class Hablar {
   private cerrada = false;
@@ -47,6 +53,10 @@ export class Hablar {
   private transcribiendo = 0;
   private corte: AbortController | null = null;
   private readonly despertador = new Despertador();
+  private readonly pendientes: (() => Promise<void>)[] = []; // órdenes de música, para después de hablar
+  private espera: { quien: Quien; texto: string; hasta: number } | null = null;
+  private fallosStt = 0;
+  private avisadoSordera = 0;
 
   private urls: string[] = [];
   private alTerminarPista: (() => void) | null = null;
@@ -61,6 +71,7 @@ export class Hablar {
     private readonly r: Reproductor,
     private readonly altavoz: Altavoz,
     private readonly entorno: Entorno,
+    private readonly frases: Frases,
   ) {}
 
   callar(): void {
@@ -139,52 +150,135 @@ export class Hablar {
     this.transcribiendo++;
     try {
       texto = await transcribir(this.entorno.cfg, wav);
+      this.fallosStt = 0;
     } catch (err) {
-      return this.r.log("[kate] error al transcribir:", (err as Error).message);
+      this.r.log("[kate] error al transcribir:", (err as Error).message);
+      // Si no puede oír, que se sepa: si no, parece que ignora a todos.
+      if (++this.fallosStt >= 2 && Date.now() - this.avisadoSordera > AVISO_CADA_MS) {
+        this.avisadoSordera = Date.now();
+        this.r.avisar("⚠️ Ahora mismo no puedo oírlos: está fallando la transcripción. Los comandos `/` siguen funcionando.");
+      }
+      return;
     } finally {
       this.transcribiendo--;
     }
     // Lo que no va con ella no se guarda ni se escribe en el log.
     if (!texto || this.cerrada || !this.despertador.atiende(quien.persona, texto)) return;
     this.r.log(`[kate] ${quien.nombre}: ${texto}`);
-    if (this.ocupado) return this.r.log(`[kate] ocupada: no atiendo a ${quien.nombre}`);
 
+    const orden = ordenDirecta(texto);
+    if (orden === "callar") return await this.interrumpir();
+    if (this.ocupado) {
+      // Las órdenes se aplican al terminar; lo demás espera turno (solo lo último).
+      if (orden) this.pendientes.push(async () => void (await this.ordenar(quien, orden)));
+      else this.espera = { quien, texto, hasta: Date.now() + ESPERA_PETICION_MS };
+      return;
+    }
+    await this.atender(quien, texto, orden);
+  }
+
+  /** "Kate, cállate": deja de hablar ya. */
+  private async interrumpir(): Promise<void> {
+    this.espera = null;
+    if (!this.ocupado) return;
+    this.corte?.abort();
+    for (const [id, avisar] of this.capas) {
+      await this.r.api("DELETE", `${this.r.ruta()}/mix/${id}`).catch(() => undefined);
+      avisar();
+    }
+    if (this.alTerminarPista) {
+      await this.r.api("PATCH", this.r.ruta(), { track: { encoded: null } }).catch(() => undefined);
+      this.alTerminarPista?.();
+    }
+  }
+
+  /** Hace la orden. Si no se puede, devuelve la frase que lo explica. */
+  private async ordenar(quien: Quien, orden: Exclude<Orden, "callar">): Promise<Clave | null> {
+    try {
+      const c = this.r.musica(quien);
+      if (!c.cola.sonando) return "nada_sonando";
+      if (orden === "siguiente") {
+        if (!c.cola.titulos().length) return "sin_siguiente";
+        await c.cola.siguiente();
+      } else if (orden === "pausa" || orden === "reanudar") {
+        await c.pausar(orden === "pausa");
+      } else {
+        await c.ponerVolumen(Math.min(150, Math.max(0, c.volumen() + (orden === "subir" ? 20 : -20))));
+      }
+      return null;
+    } catch (err) {
+      this.r.log("[kate] error con la música:", (err as Error).message);
+      return "fallo_musica";
+    }
+  }
+
+  private async atender(quien: Quien, texto: string, orden: Exclude<Orden, "callar"> | null): Promise<void> {
     this.ocupado = true;
     this.corte = new AbortController();
     const { signal } = this.corte;
     let bajada = false;
+    let dijo = false;
     let sonando: Promise<void> = Promise.resolve();
-    const pendientes: (() => Promise<void>)[] = []; // órdenes de música, para después de hablar
+    const noDichas: string[] = []; // lo que no pudo sonar va por escrito
     let aparcada: { encoded: string; position: number } | null = null; // música pausada mientras habla
-    try {
-      const entorno = { ...this.entorno, herramientas: herramientasMusica(this.r.musica(quien), pendientes) };
-      for await (const e of turno(entorno, quien, { texto }, signal)) {
-        if (e.tipo === "oracion") this.r.log(`[kate] Kate: ${e.crudo}`);
-        else if (e.tipo === "aviso") this.r.log(`[kate] sin voz: ${e.texto}`);
-        else if (e.tipo === "audio") {
-          // Una oración por delante: esta se carga mientras suena la anterior.
-          const cargada = this.cargar(e.mp3);
-          cargada.catch(() => {}); // el error sale al esperarla
-          await sonando;
-          if (this.estado() === "pausada" && !aparcada) {
-            // Una capa no suena en pausa y hablar reemplazaría la canción: guardarla y volver luego.
-            const p = await this.r.api<{ track?: { encoded: string }; state?: { position?: number } }>("GET", this.r.ruta());
-            if (p.track) aparcada = { encoded: p.track.encoded, position: p.state?.position ?? 0 };
-          }
-          if (this.estado() === "sonando" && !bajada) {
-            await this.rampar(Math.round(this.r.volumen() * DUCK_FACTOR));
-            bajada = true;
-          }
-          const apartada = !!aparcada;
-          sonando = cargada.then((encoded) => this.sonar(encoded, signal, apartada));
-          sonando.catch(() => {});
-        } else if (e.tipo === "fin") this.r.log(`[kate] fin: primer audio ${e.ms.primerAudio} ms | total ${e.ms.total} ms`);
+
+    const decir = async (mp3: Buffer, escrito: string) => {
+      const perdida = (err: Error) => {
+        this.r.log("[kate] no pude reproducir:", err.message);
+        if (!signal.aborted) noDichas.push(escrito);
+      };
+      try {
+        // Una oración por delante: esta se carga mientras suena la anterior.
+        const cargada = this.cargar(mp3);
+        cargada.catch(() => {}); // el error sale al esperarla
+        await sonando;
+        if (this.estado() === "pausada" && !aparcada) {
+          // Una capa no suena en pausa y hablar reemplazaría la canción: guardarla y volver luego.
+          const p = await this.r.api<{ track?: { encoded: string }; state?: { position?: number } }>("GET", this.r.ruta());
+          if (p.track) aparcada = { encoded: p.track.encoded, position: p.state?.position ?? 0 };
+        }
+        if (this.estado() === "sonando" && !bajada) {
+          await this.rampar(Math.round(this.r.volumen() * DUCK_FACTOR));
+          bajada = true;
+        }
+        const apartada = !!aparcada;
+        sonando = cargada.then((encoded) => this.sonar(encoded, signal, apartada)).then(() => void (dijo = true), perdida);
+      } catch (err) {
+        perdida(err as Error);
       }
-      await sonando;
+    };
+    const decirFija = async (clave: Clave) => {
+      const mp3 = await this.frases.obtener(clave);
+      if (mp3) await decir(mp3, FRASES[clave]);
+      else noDichas.push(FRASES[clave]);
+    };
+
+    try {
+      if (orden) {
+        const problema = await this.ordenar(quien, orden);
+        if (problema) await decirFija(problema);
+      } else {
+        const entorno = { ...this.entorno, herramientas: herramientasMusica(this.r.musica(quien), this.pendientes) };
+        let oracion = "";
+        for await (const e of turno(entorno, quien, { texto }, signal)) {
+          if (e.tipo === "oracion") {
+            this.r.log(`[kate] Kate: ${e.crudo}`);
+            oracion = e.texto;
+          } else if (e.tipo === "aviso") {
+            this.r.log(`[kate] sin voz: ${e.texto}`);
+            noDichas.push(oracion);
+          } else if (e.tipo === "audio") await decir(e.mp3, oracion);
+          else if (e.tipo === "fin") this.r.log(`[kate] fin: primer audio ${e.ms.primerAudio} ms | total ${e.ms.total} ms`);
+        }
+      }
     } catch (err) {
-      this.r.log("[kate] error:", (err as Error).message);
+      if (!signal.aborted) {
+        this.r.log("[kate] error:", (err as Error).message);
+        await sonando;
+        if (!dijo && !noDichas.length) await decirFija("fallo");
+      }
     } finally {
-      await sonando.catch(() => {}); // si falló el modelo, dejar acabar lo que suena
+      await sonando; // si falló el modelo, dejar acabar lo que suena
       this.altavoz.retirar(this.urls.splice(0));
       const fallo = (err: Error) => this.r.log("[kate] error con la música:", err.message);
       if (aparcada) {
@@ -200,11 +294,21 @@ export class Hablar {
         this.nivel = null;
       }
       this.soltar(); // si la canción acabó mientras hablaba, ahora entra la siguiente
-      for (const accion of pendientes) await accion().catch(fallo);
+      for (const accion of this.pendientes.splice(0)) {
+        await accion().catch((err: Error) => {
+          fallo(err);
+          this.r.avisar("⚠️ No pude hacer eso con la música.");
+        });
+      }
       this.soltar();
+      if (noDichas.length && !signal.aborted) this.r.avisar(`💬 Kate: ${noDichas.join(" ")}`);
       this.capasTerminadas.clear();
       this.ocupado = false;
     }
+
+    const siguiente = this.espera;
+    this.espera = null;
+    if (siguiente && !this.cerrada && Date.now() < siguiente.hasta) await this.atender(siguiente.quien, siguiente.texto, null);
   }
 
   /** Publica el mp3 y deja que NodeLink lo lea. Devuelve la pista lista para sonar. */
@@ -224,6 +328,7 @@ export class Hablar {
 
     const inicio = Date.now();
     const { id } = await this.r.api<{ id: string }>("POST", `${this.r.ruta()}/mix`, { track: { encoded }, volume: 1.0 });
+    if (signal.aborted) return void (await this.r.api("DELETE", `${this.r.ruta()}/mix/${id}`).catch(() => undefined));
     await this.esperar((avisar) => {
       if (this.capasTerminadas.has(id)) avisar();
       else this.capas.set(id, avisar);
