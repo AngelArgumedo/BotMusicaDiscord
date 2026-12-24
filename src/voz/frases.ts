@@ -11,6 +11,7 @@ export const FRASES = {
   sin_siguiente: "No hay más canciones en la cola.",
   nada_sonando: "No hay nada sonando.",
   fallo_musica: "No pude hacer eso con la música.",
+  olvidado: "Listo, ya no recuerdo nada de ti.",
 } as const;
 export type Clave = keyof typeof FRASES;
 

@@ -81,6 +81,12 @@ export class Hablar {
     for (const avisar of this.capas.values()) avisar();
   }
 
+  /** Deja de oír y de hablar, pero sigue filtrando los eventos de lo que estaba sonando. */
+  async apagar(): Promise<void> {
+    this.cerrada = true;
+    await this.interrumpir();
+  }
+
   /**
    * Eventos de NodeLink, antes de que los vea la cola. Devuelve true si la cola
    * no debe verlo (es de la voz, o hay que esperar: entonces se llama a `seguir`).
@@ -195,6 +201,10 @@ export class Hablar {
   /** Hace la orden. Si no se puede, devuelve la frase que lo explica. */
   private async ordenar(quien: Quien, orden: Exclude<Orden, "callar">): Promise<Clave | null> {
     try {
+      if (orden === "olvidar") {
+        this.entorno.memoria.olvidar(quien.sala, quien.persona);
+        return "olvidado";
+      }
       const c = this.r.musica(quien);
       if (!c.cola.sonando) return "nada_sonando";
       if (orden === "siguiente") {

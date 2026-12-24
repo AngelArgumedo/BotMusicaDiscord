@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { Client } from "discord.js";
 import type { RepeatMode, Track } from "lavalink-client";
-import { hayVoz } from "../voz/kate.js";
+import { escucha, hayVoz } from "../voz/kate.js";
 
 const FILE = resolve(process.env.DATA_DIR ?? "data", "sessions.json");
 
@@ -69,7 +69,7 @@ export async function restoreSessions(client: Client, guardadas?: Session[]): Pr
         guildId: s.guildId,
         voiceChannelId: s.voiceChannelId,
         textChannelId: s.textChannelId ?? undefined,
-        selfDeaf: !hayVoz(),
+        selfDeaf: !escucha(s.guildId),
         volume: s.volume,
       });
       await player.connect();

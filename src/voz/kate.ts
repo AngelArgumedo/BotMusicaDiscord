@@ -3,6 +3,7 @@ import type { Client } from "discord.js";
 import type { LavalinkNode, Player, Track } from "lavalink-client";
 import { pickProvider } from "../providers/registry.js";
 import { Altavoz } from "./altavoz.js";
+import { Apagadas } from "./apagadas.js";
 import { cargarVozConfig } from "./config.js";
 import { controlDePlayer } from "./control.js";
 import { Frases } from "./frases.js";
@@ -19,13 +20,26 @@ export function hayVoz(env: NodeJS.ProcessEnv = process.env): boolean {
   return !!(env.GROK_API_KEY?.trim() && env.FISH_AUDIO_API_KEY?.trim());
 }
 
+export interface Voz {
+  apagada(sala: string): boolean;
+  escuchar(sala: string, si: boolean): Promise<void>;
+  olvidar(sala: string, persona: string): void;
+}
+/** Lo que usan los comandos. Queda en null si la voz no está configurada. */
+export let voz: Voz | null = null;
+
+/** ¿El bot debe entrar al canal oyendo en este servidor? */
+export const escucha = (sala: string) => !!voz && !voz.apagada(sala);
+
 export async function registrarVoz(client: Client): Promise<void> {
   const cfg = cargarVozConfig();
   const entorno: Entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };
   const altavoz = new Altavoz();
+  const apagadas = await Apagadas.abrir(cfg.dataDir);
   const frases = new Frases(cfg);
   void frases.precargar(); // tenerlas en disco antes de que hagan falta
-  const salas = new Map<string, { hablar: Hablar; oido: Oido }>();
+  // Apagada, la sala conserva a `hablar` (filtra los eventos de su voz) pero no tiene oído.
+  const salas = new Map<string, { hablar: Hablar; oido: Oido | null }>();
   const manager = client.lavalink;
 
   const pedir = async <T>(node: LavalinkNode, method: string, path: string, body?: unknown): Promise<T> => {
@@ -54,6 +68,7 @@ export async function registrarVoz(client: Client): Promise<void> {
 
   const entrar = (player: Player) => {
     const guildId = player.guildId;
+    if (apagadas.tiene(guildId)) return;
     const ruta = () => `/v4/sessions/${player.node.sessionId}/players/${guildId}`;
     const buscar = (persona: string) => async (consulta: string) => {
       const usuario = await client.users.fetch(persona);
@@ -99,11 +114,31 @@ export async function registrarVoz(client: Client): Promise<void> {
     avisar("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya.");
   };
 
+  voz = {
+    apagada: (sala) => apagadas.tiene(sala),
+    olvidar: (sala, persona) => entorno.memoria.olvidar(sala, persona),
+    async escuchar(guildId, si) {
+      await apagadas.poner(guildId, !si);
+      const player = manager.getPlayer(guildId);
+      if (!player) return; // se aplicará cuando entre a un canal
+      const sala = salas.get(guildId);
+      if (!si && sala) {
+        sala.oido?.cerrar();
+        sala.oido = null;
+        await sala.hablar.apagar();
+      }
+      // Ensordecido se ve en Discord: cualquiera sabe si está oyendo.
+      player.options.selfDeaf = !si;
+      await player.connect();
+      if (si && !salas.get(guildId)?.oido) entrar(player);
+    },
+  };
+
   manager.on("playerCreate", entrar);
   manager.on("playerDestroy", (player) => {
     const sala = salas.get(player.guildId);
     salas.delete(player.guildId);
-    sala?.oido.cerrar();
+    sala?.oido?.cerrar();
     sala?.hablar.callar();
   });
   log("[kate] voz activada");

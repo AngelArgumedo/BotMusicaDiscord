@@ -1,6 +1,6 @@
 import { GuildMember, MessageFlags, type ButtonInteraction, type ChatInputCommandInteraction } from "discord.js";
 import type { Player } from "lavalink-client";
-import { hayVoz } from "../voz/kate.js";
+import { escucha } from "../voz/kate.js";
 
 /**
  * Devuelve el player del servidor si el usuario está en el mismo canal de voz.
@@ -48,7 +48,7 @@ export async function obtenerPlayer(interaction: ChatInputCommandInteraction): P
       guildId: interaction.guildId!,
       voiceChannelId: channelId,
       textChannelId: interaction.channelId,
-      selfDeaf: !hayVoz(), // ensordecido, Discord no le envía audio de nadie
+      selfDeaf: !escucha(interaction.guildId!), // ensordecido, Discord no le envía audio de nadie
       volume: 80,
     })
   );

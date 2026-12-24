@@ -20,6 +20,7 @@ const { herramientasMusica } = await import("../../src/voz/musica.js");
 const { controlDePlayer } = await import("../../src/voz/control.js");
 const { Frases } = await import("../../src/voz/frases.js");
 const { ordenDirecta } = await import("../../src/voz/ordenes.js");
+const { Apagadas } = await import("../../src/voz/apagadas.js");
 
 const cfg = cargarVozConfig();
 const entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: "Eres Kate." };
@@ -191,6 +192,7 @@ test("órdenes directas: solo si la frase es exactamente eso", () => {
   for (const [texto, orden] of [
     ["Kate, siguiente canción.", "siguiente"], ["Kate, cállate", "callar"], ["Oye Kate, pausa la música porfa", "pausa"],
     ["Kate, súbele", "subir"], ["Kate, bájale a la música", "bajar"], ["Kate, continúa", "reanudar"],
+    ["Kate, olvida lo que sabes de mí", "olvidar"], ["Kate, olvídame", "olvidar"], ["Kate, ¿olvidaste mi nombre?", null],
     ["Kate, pon la siguiente de Fruko", null], ["Kate, ¿por qué te callas?", null], ["Kate, quita la música", null],
   ] as const) assert.equal(ordenDirecta(texto), orden, texto);
 });
@@ -275,4 +277,25 @@ test("lo que piden mientras está ocupada se atiende después, y 'cállate' la c
   const tercera = hablar.frase(ana("f6"), pcm);
   await hablar.frase(ana("f6"), pcm);
   await tercera;
+});
+
+test("'olvida lo que sabes de mí' borra solo lo de quien lo pide", async () => {
+  entorno.memoria.aprender("1", ["Su gato se llama Pixel"]);
+  entorno.memoria.aprender("2", ["Vive en Cali"]);
+  let modelo = 0;
+  simular("Kate, olvida lo que sabes de mí", () => (modelo++, sse([])));
+  const pasos: string[] = [];
+  await kateSola([], pasos).frase(ana("o1"), pcm);
+  assert.deepEqual(entorno.memoria.hechos("1"), []);
+  assert.equal(entorno.memoria.hechos("2").length, 1);
+  assert.deepEqual(pasos, ["habla"]);
+  assert.equal(modelo, 0);
+});
+
+test("la escucha apagada sigue apagada tras un reinicio", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "apagada-"));
+  await (await Apagadas.abrir(dir)).poner("s", true);
+  assert.equal((await Apagadas.abrir(dir)).tiene("s"), true);
+  await (await Apagadas.abrir(dir)).poner("s", false);
+  assert.equal((await Apagadas.abrir(dir)).tiene("s"), false);
 });
