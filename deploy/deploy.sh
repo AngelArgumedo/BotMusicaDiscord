@@ -14,7 +14,11 @@ grep -q '^CIPHER_PASSWORD=' lavalink.env || echo "CIPHER_PASSWORD=$(openssl rand
 ( umask 077; printf 'API_TOKEN=%s\n' "$(awk -F= '/^CIPHER_PASSWORD=/{print $2}' lavalink.env)" > cipher.env )
 
 echo "→ Actualizando código"
-git pull --ff-only
+# Relanzar tras actualizar: si no, seguiría ejecutándose la versión anterior de este script.
+if [ -z "${DEPLOY_ACTUALIZADO:-}" ]; then
+  git pull --ff-only
+  DEPLOY_ACTUALIZADO=1 exec ./deploy/deploy.sh
+fi
 
 mkdir -p data data-kate
 
