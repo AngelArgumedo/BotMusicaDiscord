@@ -1,6 +1,7 @@
 import { Events, MessageFlags, type ButtonInteraction, type Client } from "discord.js";
 import { BUTTON_PREFIX, controlsRow, type ButtonAction } from "../utils/buttons.js";
 import { requirePlayer } from "../utils/player.js";
+import { registro } from "../log.js";
 
 const NEXT_LOOP = { off: "queue", queue: "track", track: "off" } as const;
 
@@ -36,7 +37,7 @@ export function registerButtonEvents(client: Client): void {
     try {
       await handle(interaction);
     } catch (err) {
-      console.error("Error en botón:", err);
+      registro("bot").error({ err, sala: interaction.guildId }, "falló un botón");
       const msg = { content: "❌ No pude ejecutar esa acción.", flags: MessageFlags.Ephemeral } as const;
       if (interaction.replied || interaction.deferred) await interaction.followUp(msg).catch(() => undefined);
       else await interaction.reply(msg).catch(() => undefined);

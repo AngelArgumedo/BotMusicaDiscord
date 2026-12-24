@@ -7,6 +7,7 @@
  *  - No hay música: la voz es la pista principal.
  *  - Música en pausa: se aparta, Kate habla y se devuelve igual.
  */
+import type { Logger } from "../log.js";
 import { PREFIJO, type Altavoz } from "./altavoz.js";
 import { pcm48kEstereoAWav16kMono } from "./audio.js";
 import { Despertador } from "./despertar.js";
@@ -27,7 +28,7 @@ export interface Reproductor {
   musica(quien: Quien): ControlMusica;
   /** Mensaje en el canal de texto, para lo que no se puede decir por voz. */
   avisar(texto: string): void;
-  log(...a: unknown[]): void;
+  log: Logger;
 }
 
 export interface EventoNodeLink {
@@ -147,18 +148,19 @@ export class Hablar {
     const rms = Math.sqrt(suma / Math.max(1, pcm.length / 2));
     if (segundos < MIN_SEGUNDOS || rms < MIN_RMS) return;
 
-    if (this.transcribiendo >= MAX_STT_A_LA_VEZ) return this.r.log("[kate] demasiadas frases a la vez: descarto una");
+    if (this.transcribiendo >= MAX_STT_A_LA_VEZ) return this.r.log.warn("demasiadas frases a la vez: descarto una");
 
     // Se transcribe ANTES de ocuparse: la charla entre amigos no debe tapar a
     // quien sí la está llamando.
     const wav = pcm48kEstereoAWav16kMono(pcm);
     let texto: string;
+    const inicioStt = Date.now();
     this.transcribiendo++;
     try {
       texto = await transcribir(this.entorno.cfg, wav);
       this.fallosStt = 0;
     } catch (err) {
-      this.r.log("[kate] error al transcribir:", (err as Error).message);
+      this.r.log.error({ err }, "no pude transcribir");
       // Si no puede oír, que se sepa: si no, parece que ignora a todos.
       if (++this.fallosStt >= 2 && Date.now() - this.avisadoSordera > AVISO_CADA_MS) {
         this.avisadoSordera = Date.now();
@@ -170,7 +172,8 @@ export class Hablar {
     }
     // Lo que no va con ella no se guarda ni se escribe en el log.
     if (!texto || this.cerrada || !this.despertador.atiende(quien.persona, texto)) return;
-    this.r.log(`[kate] ${quien.nombre}: ${texto}`);
+    this.r.log.info({ persona: quien.persona, sttMs: Date.now() - inicioStt, audioS: Math.round(segundos * 10) / 10 }, "me llamaron");
+    this.r.log.debug({ persona: quien.persona, texto }, "lo que dijeron");
 
     const orden = ordenDirecta(texto);
     if (orden === "callar") return await this.interrumpir();
@@ -217,7 +220,7 @@ export class Hablar {
       }
       return null;
     } catch (err) {
-      this.r.log("[kate] error con la música:", (err as Error).message);
+      this.r.log.error({ err, orden }, "no pude hacer la orden");
       return "fallo_musica";
     }
   }
@@ -234,7 +237,7 @@ export class Hablar {
 
     const decir = async (mp3: Buffer, escrito: string) => {
       const perdida = (err: Error) => {
-        this.r.log("[kate] no pude reproducir:", err.message);
+        this.r.log.error({ err }, "no pude reproducir la voz");
         if (!signal.aborted) noDichas.push(escrito);
       };
       try {
@@ -272,25 +275,25 @@ export class Hablar {
         let oracion = "";
         for await (const e of turno(entorno, quien, { texto }, signal)) {
           if (e.tipo === "oracion") {
-            this.r.log(`[kate] Kate: ${e.crudo}`);
+            this.r.log.debug({ texto: e.crudo }, "lo que responde");
             oracion = e.texto;
           } else if (e.tipo === "aviso") {
-            this.r.log(`[kate] sin voz: ${e.texto}`);
+            this.r.log.warn({ motivo: e.texto }, "oración sin voz");
             noDichas.push(oracion);
           } else if (e.tipo === "audio") await decir(e.mp3, oracion);
-          else if (e.tipo === "fin") this.r.log(`[kate] fin: primer audio ${e.ms.primerAudio} ms | total ${e.ms.total} ms`);
+          else if (e.tipo === "fin") this.r.log.info({ primerAudioMs: e.ms.primerAudio, totalMs: e.ms.total, cortado: e.cortado }, "turno terminado");
         }
       }
     } catch (err) {
       if (!signal.aborted) {
-        this.r.log("[kate] error:", (err as Error).message);
+        this.r.log.error({ err }, "falló el turno");
         await sonando;
         if (!dijo && !noDichas.length) await decirFija("fallo");
       }
     } finally {
       await sonando; // si falló el modelo, dejar acabar lo que suena
       this.altavoz.retirar(this.urls.splice(0));
-      const fallo = (err: Error) => this.r.log("[kate] error con la música:", err.message);
+      const fallo = (err: Error) => this.r.log.error({ err }, "error con la música");
       if (aparcada) {
         const { encoded, position } = aparcada;
         this.restaurando = true;
@@ -347,7 +350,7 @@ export class Hablar {
     // La canción acabó debajo de la frase: seguir desde donde iba.
     if (this.estado() === "nada" && !signal.aborted) {
       const posicion = Date.now() - inicio;
-      this.r.log(`[kate] la canción acabó: sigo como pista principal desde ${posicion} ms`);
+      this.r.log.info({ posicionMs: posicion }, "la canción acabó, sigo como pista principal");
       await this.sonarComoPista(encoded, posicion);
     }
   }

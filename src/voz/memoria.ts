@@ -1,7 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { registro } from "../log.js";
 
 // Historial corto por servidor y hechos duraderos por persona, en un JSON.
+const voz = registro("voz");
 const MAX_TURNOS = 12;
 const TTL_TURNOS_MS = 24 * 3600_000; // el olvido es una característica
 const MAX_HECHOS_POR_PERSONA = 60;
@@ -42,7 +44,7 @@ export class Memoria {
       const leido = JSON.parse(await readFile(m.ruta, "utf8")) as Partial<Datos>;
       m.datos = { salas: leido.salas ?? {}, hechos: leido.hechos ?? {} };
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") console.error("[voz] memoria ilegible, empiezo vacía");
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") voz.error("memoria ilegible, empiezo vacía");
     }
     return m;
   }
@@ -107,6 +109,6 @@ export class Memoria {
         await writeFile(`${this.ruta}.tmp`, JSON.stringify(this.datos, null, 2), { mode: 0o600 });
         await rename(`${this.ruta}.tmp`, this.ruta);
       })
-      .catch((e) => console.error("[voz] no pude guardar la memoria:", (e as Error).message));
+      .catch((e) => voz.error({ err: e }, "no pude guardar la memoria"));
   }
 }

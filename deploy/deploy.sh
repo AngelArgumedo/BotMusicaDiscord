@@ -35,9 +35,10 @@ cp deploy/quadlet/*.container "$UNIT_DIR/"
 echo "→ Validando unidades"
 /usr/lib/systemd/user-generators/podman-user-generator --dryrun >/dev/null
 
+systemctl --user enable --now podman.socket # lo usa Dozzle
 systemctl --user daemon-reload
 echo "→ (Re)iniciando servicios"
-systemctl --user restart ytcipher.service nodelink.service botmusica.service
+systemctl --user restart ytcipher.service nodelink.service botmusica.service dozzle.service
 
 echo "→ Registrando comandos"
 podman run --rm --env-file .env --env-file kate.env localhost/botmusica:latest node dist/deploy-commands.js

@@ -1,6 +1,7 @@
 import { Events, type Client, type Message } from "discord.js";
 import { controlsRow } from "../utils/buttons.js";
 import { trackEmbed } from "../utils/format.js";
+import { registro } from "../log.js";
 
 /** Mensajes en el canal de texto y limpieza cuando el canal de voz queda vacío. */
 export function registerPlayerEvents(client: Client): void {
@@ -32,13 +33,13 @@ export function registerPlayerEvents(client: Client): void {
   manager.on("playerDestroy", (player) => void clearButtons(player.guildId));
 
   manager.on("trackError", (player, track, payload) => {
-    console.error(`[player ${player.guildId}] error de pista:`, payload.exception?.message);
+    registro("musica").error({ sala: player.guildId, motivo: payload.exception?.message }, "error de pista");
     const title = track?.info.title ?? "la canción";
     void sendTo(player.textChannelId, `⚠️ No pude reproducir **${title}**, paso a la siguiente.`);
   });
 
   manager.on("trackStuck", (player, track) => {
-    console.warn(`[player ${player.guildId}] pista atascada:`, track?.info.title);
+    registro("musica").warn({ sala: player.guildId, pista: track?.info.title }, "pista atascada");
   });
 
   manager.on("queueEnd", (player) => {

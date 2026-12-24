@@ -6,6 +6,7 @@ import type { Herramientas } from "./musica.js";
 import { transcribir } from "./stt.js";
 import { limpiar } from "./texto.js";
 import { hablar } from "./tts.js";
+import { registro } from "../log.js";
 
 export interface Quien {
   sala: string; // id del servidor de Discord
@@ -168,7 +169,7 @@ export async function* turno(
     // En segundo plano: nadie debe esperar a la segunda llamada al modelo.
     void extraerHechos(e.cfg, nombre, texto)
       .then((h) => h.length && e.memoria.aprender(quien.persona, h))
-      .catch((err: Error) => console.warn("[voz] no pude extraer hechos:", err.message));
+      .catch((err: Error) => registro("voz").warn({ err }, "no pude extraer hechos"));
   }
   if (fallo && !signal?.aborted) throw fallo;
   yield { tipo: "fin", cortado: signal?.aborted ?? false, ms: { ...tiempos, total: ms() } };

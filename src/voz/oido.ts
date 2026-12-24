@@ -1,6 +1,7 @@
 // La voz entrante no viaja por la sesión de NodeLink: llega por un WebSocket
 // aparte, uno por servidor. Aquí se abre y se juntan los frames en frases.
 import WebSocket from "ws";
+import type { Logger } from "../log.js";
 
 const FRAME = { start: 1, stop: 2, data: 3 } as const;
 const MAX_BYTES = 20 * 48_000 * 4; // tope de memoria y de gasto
@@ -27,7 +28,7 @@ export class Oido {
     private readonly headers: Record<string, string>,
     private readonly botId: string,
     private readonly alTerminarFrase: (userId: string, pcm: Buffer) => void,
-    private readonly log: (...a: unknown[]) => void,
+    private readonly log: Logger,
   ) {
     this.abrir();
   }
@@ -35,15 +36,15 @@ export class Oido {
   private abrir(): void {
     const ws = new WebSocket(this.url, { headers: this.headers });
     this.ws = ws;
-    ws.on("open", () => this.log("[voz] escuchando"));
-    ws.on("error", (e) => this.log("[voz] error del socket de voz:", e.message));
+    ws.on("open", () => this.log.info("escuchando"));
+    ws.on("error", (e) => this.log.error({ err: e }, "error del socket de voz"));
     ws.on("message", (data: Buffer, binario: boolean) => {
       if (binario) this.frame(data);
     });
     ws.on("close", (codigo) => {
       if (this.cerrado) return;
       // Si se cayó solo, volver a abrirlo para no quedarse sorda.
-      this.log(`[voz] socket de voz cerrado (${codigo}), reintento`);
+      this.log.warn({ codigo }, "socket de voz cerrado, reintento");
       setTimeout(() => {
         if (!this.cerrado) this.abrir();
       }, 2_000).unref();

@@ -3,8 +3,11 @@ import { dirname, resolve } from "node:path";
 import type { Client } from "discord.js";
 import type { RepeatMode, Track } from "lavalink-client";
 import { escucha, hayVoz } from "../voz/kate.js";
+import { registro } from "../log.js";
 
 const FILE = resolve(process.env.DATA_DIR ?? "data", "sessions.json");
+
+const bot = registro("bot");
 
 interface Session {
   guildId: string;
@@ -79,9 +82,9 @@ export async function restoreSessions(client: Client, guardadas?: Session[]): Pr
         await player.queue.add(pistas);
         await player.play({ position: s.position, paused: s.paused });
       }
-      console.log(`[sessions] restaurada la cola de ${guild.name} (${s.tracks.length + (s.current ? 1 : 0)} pistas)`);
+      bot.info({ sala: s.guildId, pistas: pistas.length }, "cola restaurada");
     } catch (err) {
-      console.error(`[sessions] no pude restaurar ${s.guildId}:`, err);
+      bot.error({ err, sala: s.guildId }, "no pude restaurar la cola");
     }
   }
 }
@@ -102,6 +105,6 @@ export function recuperarTrasCaida(client: Client): void {
       for (const player of [...client.lavalink.players.values()]) await player.destroy("node-restart").catch(() => undefined);
       await new Promise((r) => setTimeout(r, 2_000)); // que Discord registre la salida del canal
       await restoreSessions(client, sesiones);
-    })().catch((e) => console.error("[sessions] recuperación:", e));
+    })().catch((e) => bot.error({ err: e }, "falló la recuperación tras la caída"));
   });
 }

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { registro } from "../log.js";
 
 // La personalidad de verdad vive FUERA de git, en data/persona.md. Esta es solo
 // la de repuesto para que el bot funcione sin ese archivo.
@@ -13,7 +14,7 @@ export async function cargarPersona(dataDir: string): Promise<string> {
     const texto = (await readFile(join(dataDir, "persona.md"), "utf8")).trim();
     if (texto) return texto;
   } catch {
-    console.warn("[voz] sin data/persona.md: uso la personalidad de repuesto");
+    registro("voz").warn("sin persona.md: uso la personalidad de repuesto");
   }
   return REPUESTO;
 }

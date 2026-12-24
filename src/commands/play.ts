@@ -4,6 +4,7 @@ import { listProviders, pickProvider } from "../providers/registry.js";
 import { obtenerPlayer } from "../utils/player.js";
 import { hayVoz } from "../voz/kate.js";
 import type { Command } from "./types.js";
+import { registro } from "../log.js";
 
 export const play: Command = {
   data: new SlashCommandBuilder()
@@ -33,7 +34,7 @@ export const play: Command = {
       if (!player.queue.current && !player.queue.tracks.length && !hayVoz()) await player.destroy();
       const shown = /^https?:\/\//i.test(query) ? `<${query}>` : `**${escapeMd(query)}**`;
       if (result.loadType === "error") {
-        console.error(`[play] error al cargar "${query}":`, result.exception?.message);
+        registro("musica").error({ consulta: query, motivo: result.exception?.message }, "no pude cargar");
         await interaction.editReply(`⚠️ No pude cargar ${shown}. Puede ser un video no disponible o un fallo temporal de la fuente.`);
       } else {
         await interaction.editReply(`No encontré resultados para ${shown}.`);

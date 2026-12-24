@@ -1,6 +1,10 @@
 // Paso único por el que salen las llamadas a xAI y Fish: timeout, un reintento
 // solo si falló la conexión (nunca tras un timeout: duplicaría la espera) y
 // errores que dicen qué pasa.
+import { registro } from "../log.js";
+
+const voz = registro("voz");
+
 export class ServicioError extends Error {
   constructor(
     readonly servicio: string,
@@ -43,7 +47,7 @@ export async function pedir(servicio: string, url: string, { timeoutMs = 15_000,
   }
   if (!res.ok) {
     const detalle = (await res.text().catch(() => "")).slice(0, 200).replaceAll("\n", " ");
-    console.error(`[voz] ${servicio} ${res.status}: ${detalle}`);
+    voz.error({ servicio, status: res.status, detalle }, "un servicio rechazó la petición");
     throw new ServicioError(servicio, explicar(servicio, res.status), res.status);
   }
   return res;

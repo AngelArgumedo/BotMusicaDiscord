@@ -22,6 +22,8 @@ const { Frases } = await import("../../src/voz/frases.js");
 const { ordenDirecta } = await import("../../src/voz/ordenes.js");
 const { Apagadas } = await import("../../src/voz/apagadas.js");
 
+const { pino } = await import("pino");
+const mudo = pino({ level: "silent" });
 const cfg = cargarVozConfig();
 const entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: "Eres Kate." };
 const altavoz = new Altavoz();
@@ -69,7 +71,7 @@ test("con música: carga por adelantado, baja una vez, devuelve el volumen y ret
   const hablar = new Hablar({
     musica: () => control([]),
     ruta: () => "/player",
-    log: () => {},
+    log: mudo,
     avisar: () => {},
     estado: () => "sonando",
     volumen: () => 80,
@@ -114,7 +116,7 @@ test("sin música: la voz es la pista principal, la cola no ve sus eventos y la 
   const hablar = new Hablar({
     musica: () => control(pasos),
     ruta: () => "/player",
-    log: () => {},
+    log: mudo,
     avisar: () => {},
     estado: () => "nada",
     volumen: () => 80,
@@ -202,7 +204,7 @@ function kateSola(avisos: string[], pasos: string[], opciones: { sinReproducir?:
   const hablar: InstanceType<typeof Hablar> = new Hablar({
     musica: () => opciones.control ?? control(pasos),
     ruta: () => "/player",
-    log: () => {},
+    log: mudo,
     avisar: (t) => void avisos.push(t),
     estado: () => "nada",
     volumen: () => 80,

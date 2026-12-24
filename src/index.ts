@@ -7,6 +7,10 @@ import { registerPlayerEvents } from "./events/player.js";
 import { writeFile } from "node:fs/promises";
 import { recuperarTrasCaida, restoreSessions, saveSessions } from "./services/sessions.js";
 import { hayVoz, registrarVoz } from "./voz/kate.js";
+import { registro } from "./log.js";
+
+const bot = registro("bot");
+const audio = registro("audio");
 
 declare module "discord.js" {
   interface Client {
@@ -46,9 +50,9 @@ client.lavalink = new LavalinkManager({
 });
 
 client.lavalink.nodeManager
-  .on("connect", (node) => console.log(`[lavalink] nodo ${node.id} conectado`))
-  .on("disconnect", (node, reason) => console.warn(`[lavalink] nodo ${node.id} desconectado`, reason))
-  .on("error", (node, error) => console.error(`[lavalink] error en ${node.id}:`, error.message));
+  .on("connect", (node) => audio.info({ nodo: node.id }, "nodo conectado"))
+  .on("disconnect", (node, reason) => audio.warn({ nodo: node.id, reason }, "nodo desconectado"))
+  .on("error", (node, error) => audio.error({ nodo: node.id, err: error }, "error del nodo"));
 
 registerPlayerEvents(client);
 registerButtonEvents(client);
@@ -59,7 +63,7 @@ client.on(Events.Raw, (d) => client.lavalink.sendRawData(d));
 
 client.once(Events.ClientReady, async (c) => {
   await client.lavalink.init({ id: c.user.id, username: c.user.username });
-  console.log(`Sesión iniciada como ${c.user.tag}`);
+  bot.info({ usuario: c.user.tag }, "sesión iniciada");
 
   // Esperar a que haya un nodo conectado antes de restaurar colas.
   for (let i = 0; i < 20 && !client.lavalink.useable; i++) await new Promise((r) => setTimeout(r, 500));
@@ -68,7 +72,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(() => {
     if (client.isReady()) void writeFile("/tmp/vivo", "").catch(() => undefined);
   }, 15_000).unref();
-  setInterval(() => void saveSessions(client).catch((e) => console.error("[sessions] guardado:", e)), 60_000).unref();
+  setInterval(() => void saveSessions(client).catch((e) => bot.error({ err: e }, "no pude guardar las sesiones")), 60_000).unref();
 });
 
 const byName = new Map(commands.map((c) => [c.data.toJSON().name, c]));
@@ -84,7 +88,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   try {
     await command.execute(interaction);
   } catch (err) {
-    console.error(`Error en /${interaction.commandName}:`, err);
+    bot.error({ err, comando: interaction.commandName, sala: interaction.guildId }, "falló un comando");
     const msg = { content: "❌ Ocurrió un error ejecutando el comando.", ephemeral: true };
     if (interaction.replied || interaction.deferred) await interaction.followUp(msg);
     else await interaction.reply(msg);
@@ -96,13 +100,13 @@ let closing = false;
 async function shutdown(signal: string) {
   if (closing) return;
   closing = true;
-  console.log(`${signal} recibido, cerrando…`);
-  await saveSessions(client).catch((e) => console.error("[sessions] guardado:", e));
+  bot.info({ signal }, "cerrando");
+  await saveSessions(client).catch((e) => bot.error({ err: e }, "no pude guardar las sesiones"));
   await client.destroy();
   process.exit(0);
 }
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
-process.on("unhandledRejection", (err) => console.error("unhandledRejection:", err));
+process.on("unhandledRejection", (err) => bot.error({ err }, "promesa sin capturar"));
 
 await client.login(config.DISCORD_TOKEN);

@@ -1,0 +1,26 @@
+# Dozzle (https://dozzle.dev): página web con los logs de los contenedores (ver docs/LOGS.md).
+[Unit]
+Description=Dozzle (visor de logs)
+Requires=podman.socket
+After=podman.socket
+
+[Container]
+# Versión fija (v11.6.6)
+Image=docker.io/amir20/dozzle@sha256:c3760318c983f5766db1999e100b26bbc7772e9625afeb9ea2ee1b85b45b89a9
+ContainerName=dozzle
+# Solo desde el propio servidor: se entra con un túnel SSH. No publicar en 0.0.0.0, no tiene contraseña.
+PublishPort=127.0.0.1:8080:8080
+# El socket de Podman da control sobre los contenedores: por eso las acciones y la consola quedan apagadas.
+Volume=%t/podman/podman.sock:/var/run/docker.sock
+Environment=DOZZLE_ENABLE_ACTIONS=false
+Environment=DOZZLE_ENABLE_SHELL=false
+Environment=DOZZLE_NO_ANALYTICS=true
+Environment=DOZZLE_DISABLE_SETUP_WIZARD=true
+Environment=DOZZLE_RELEASE_CHECK_MODE=manual
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

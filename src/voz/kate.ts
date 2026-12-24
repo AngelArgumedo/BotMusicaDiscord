@@ -12,8 +12,9 @@ import { Memoria } from "./memoria.js";
 import { Oido } from "./oido.js";
 import { cargarPersona } from "./persona.js";
 import type { Entorno } from "./turno.js";
+import { registro } from "../log.js";
 
-const log = (...a: unknown[]) => console.log(...a);
+const voces = registro("voz");
 
 /** La voz es opcional: sin las claves, el bot es solo de música. */
 export function hayVoz(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -68,6 +69,7 @@ export async function registrarVoz(client: Client): Promise<void> {
 
   const entrar = (player: Player) => {
     const guildId = player.guildId;
+    const log = voces.child({ sala: guildId });
     if (apagadas.tiene(guildId)) return;
     const ruta = () => `/v4/sessions/${player.node.sessionId}/players/${guildId}`;
     const buscar = (persona: string) => async (consulta: string) => {
@@ -105,7 +107,7 @@ export async function registrarVoz(client: Client): Promise<void> {
           const miembro = await client.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
           if (miembro?.user.bot) return;
           await hablar.frase({ sala: guildId, persona: userId, nombre: miembro?.displayName ?? "Alguien" }, pcm);
-        })().catch((e) => log("[kate] error:", (e as Error).message));
+        })().catch((e) => log.error({ err: e }, "error al atender una frase"));
       },
       log,
     );
@@ -141,5 +143,5 @@ export async function registrarVoz(client: Client): Promise<void> {
     sala?.oido?.cerrar();
     sala?.hablar.callar();
   });
-  log("[kate] voz activada");
+  voces.info("voz activada");
 }
