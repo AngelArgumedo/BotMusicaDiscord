@@ -15,6 +15,9 @@ import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
 import { ordenDirecta, type Orden } from "./ordenes.js";
 import { herramientasSorteo, juntar } from "./sorteos.js";
+import { entrada, escribirSaludo, type Llegado } from "./saludo.js";
+import { limpiar } from "./texto.js";
+import { hablar } from "./tts.js";
 import { transcribir } from "./stt.js";
 import { turno, type Entorno, type Quien } from "./turno.js";
 
@@ -50,6 +53,15 @@ const MIN_RMS = 150;
 const ESPERA_MAX_MS = 30_000; // por si se pierde el aviso de que terminó de sonar
 const ESPERA_PETICION_MS = 20_000; // lo que aguanta una petición hecha mientras estaba ocupada
 const AVISO_CADA_MS = 5 * 60_000;
+
+/** Lo que puede hacer quien tiene la palabra. */
+interface Palabra {
+  signal: AbortSignal;
+  decir(mp3: Buffer, escrito: string): Promise<void>;
+  decirFija(clave: Clave): Promise<void>;
+  /** Lo que no se pudo convertir en voz: se escribe en el chat. */
+  sinVoz(escrito: string): void;
+}
 
 export class Hablar {
   private cerrada = false;
@@ -233,6 +245,51 @@ export class Hablar {
   }
 
   private async atender(quien: Quien, texto: string, orden: Exclude<Orden, "callar"> | null): Promise<void> {
+    await this.conLaPalabra(async ({ signal, decir, decirFija, sinVoz }) => {
+      if (orden) {
+        const problema = await this.ordenar(quien, orden);
+        if (problema) await decirFija(problema);
+        return;
+      }
+      const herramientas = juntar(
+        herramientasMusica(this.r.musica(quien), this.pendientes),
+        herramientasSorteo(() => this.r.participantes(), (t) => this.r.avisar(t)),
+      );
+      const entorno = { ...this.entorno, herramientas };
+      let oracion = "";
+      for await (const e of turno(entorno, quien, { texto }, signal)) {
+        if (e.tipo === "oracion") {
+          this.r.log.debug({ texto: e.crudo }, "lo que responde");
+          oracion = e.texto;
+        } else if (e.tipo === "aviso") {
+          this.r.log.warn({ motivo: e.texto }, "oración sin voz");
+          sinVoz(oracion);
+        } else if (e.tipo === "audio") await decir(e.mp3, oracion);
+        else if (e.tipo === "fin") this.r.log.info({ primerAudioMs: e.ms.primerAudio, totalMs: e.ms.total, cortado: e.cortado }, "turno terminado");
+      }
+    });
+  }
+
+  /** Saluda a quienes acaban de entrar. Si está ocupada, lo deja pasar: tarde no tiene gracia. */
+  async saludar(sala: string, llegados: Llegado[]): Promise<boolean> {
+    if (this.cerrada || this.ocupado || !llegados.length) return false;
+    await this.conLaPalabra(async ({ signal, decir, decirFija }) => {
+      const texto = await escribirSaludo(this.entorno, llegados);
+      if (signal.aborted) return;
+      const mp3 = texto
+        ? await hablar(this.entorno.cfg, texto, signal).catch((err: Error) => void this.r.log.warn({ err }, "saludo sin voz"))
+        : undefined;
+      // Sin modelo o sin voz nueva queda el saludo ya grabado.
+      if (!texto || !mp3) return await decirFija(llegados.length > 1 ? "bienvenidos" : "bienvenido");
+      await decir(mp3, limpiar(texto));
+      this.entorno.memoria.recordar(sala, entrada(llegados), texto);
+      this.r.log.info({ personas: llegados.length }, "saludo");
+    });
+    return true;
+  }
+
+  /** Toma la palabra: baja la música, deja que `guion` hable y luego lo devuelve todo a su sitio. */
+  private async conLaPalabra(guion: (voz: Palabra) => Promise<void>): Promise<void> {
     this.ocupado = true;
     this.corte = new AbortController();
     const { signal } = this.corte;
@@ -273,28 +330,10 @@ export class Hablar {
       else noDichas.push(FRASES[clave]);
     };
 
+    const sinVoz = (escrito: string) => void noDichas.push(escrito);
+
     try {
-      if (orden) {
-        const problema = await this.ordenar(quien, orden);
-        if (problema) await decirFija(problema);
-      } else {
-        const herramientas = juntar(
-          herramientasMusica(this.r.musica(quien), this.pendientes),
-          herramientasSorteo(() => this.r.participantes(), (t) => this.r.avisar(t)),
-        );
-        const entorno = { ...this.entorno, herramientas };
-        let oracion = "";
-        for await (const e of turno(entorno, quien, { texto }, signal)) {
-          if (e.tipo === "oracion") {
-            this.r.log.debug({ texto: e.crudo }, "lo que responde");
-            oracion = e.texto;
-          } else if (e.tipo === "aviso") {
-            this.r.log.warn({ motivo: e.texto }, "oración sin voz");
-            noDichas.push(oracion);
-          } else if (e.tipo === "audio") await decir(e.mp3, oracion);
-          else if (e.tipo === "fin") this.r.log.info({ primerAudioMs: e.ms.primerAudio, totalMs: e.ms.total, cortado: e.cortado }, "turno terminado");
-        }
-      }
+      await guion({ signal, decir, decirFija, sinVoz });
     } catch (err) {
       if (!signal.aborted) {
         this.r.log.error({ err }, "falló el turno");

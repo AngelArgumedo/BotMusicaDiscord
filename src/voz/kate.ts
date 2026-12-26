@@ -1,5 +1,5 @@
 // Une a Kate con el bot: en cada servidor donde hay reproductor, escucha y contesta.
-import type { Client } from "discord.js";
+import { Events, type Client } from "discord.js";
 import type { LavalinkNode, Player, Track } from "lavalink-client";
 import { pickProvider } from "../providers/registry.js";
 import { Altavoz } from "./altavoz.js";
@@ -15,6 +15,7 @@ import { registro } from "../log.js";
 import { agregarPedido, ponerRadio, radioActiva } from "../services/radio.js";
 import { Salas } from "../utils/salas.js";
 import { enCanal } from "../utils/canal.js";
+import { Llegadas, type Llegado } from "./saludo.js";
 
 const voces = registro("voz");
 
@@ -27,6 +28,7 @@ export interface Voz {
   apagada(sala: string): boolean;
   escuchar(sala: string, si: boolean): Promise<void>;
   olvidar(sala: string, persona: string): void;
+  saludos(sala: string, si: boolean): Promise<void>;
 }
 /** Lo que usan los comandos. Queda en null si la voz no está configurada. */
 export let voz: Voz | null = null;
@@ -39,6 +41,9 @@ export async function registrarVoz(client: Client): Promise<void> {
   const entorno: Entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };
   const altavoz = new Altavoz();
   const apagadas = await Salas.abrir(cfg.dataDir, "voz-apagada.json");
+  const sinSaludos = await Salas.abrir(cfg.dataDir, "saludos-apagados.json");
+  const llegadas = new Llegadas();
+  const porSaludar = new Map<string, Map<string, Llegado>>(); // por sala, los que acaban de entrar
   const frases = new Frases(cfg);
   void frases.precargar(); // tenerlas en disco antes de que hagan falta
   // Apagada, la sala conserva a `hablar` (filtra los eventos de su voz) pero no tiene oído.
@@ -127,6 +132,7 @@ export async function registrarVoz(client: Client): Promise<void> {
   voz = {
     apagada: (sala) => apagadas.tiene(sala),
     olvidar: (sala, persona) => entorno.memoria.olvidar(sala, persona),
+    saludos: (sala, si) => sinSaludos.poner(sala, !si),
     async escuchar(guildId, si) {
       await apagadas.poner(guildId, !si);
       const player = manager.getPlayer(guildId);
@@ -143,6 +149,36 @@ export async function registrarVoz(client: Client): Promise<void> {
       if (si && !salas.get(guildId)?.oido) entrar(player);
     },
   };
+
+  // Se espera un momento: para que quien entra ya oiga, y para saludar de una vez a los que llegan juntos.
+  const saludar = async (guildId: string) => {
+    const llegados = porSaludar.get(guildId);
+    porSaludar.delete(guildId);
+    const canal = manager.getPlayer(guildId)?.voiceChannelId;
+    const guild = client.guilds.cache.get(guildId);
+    const siguen = [...(llegados?.values() ?? [])].filter((l) => guild?.voiceStates.cache.get(l.persona)?.channelId === canal);
+    const sala = salas.get(guildId);
+    if (!sala?.oido || !siguen.length) return;
+    if (await sala.hablar.saludar(guildId, siguen)) for (const l of siguen) llegadas.marcar(guildId, l.persona);
+  };
+
+  client.on(Events.VoiceStateUpdate, (antes, ahora) => {
+    const guildId = ahora.guild.id;
+    const canal = manager.getPlayer(guildId)?.voiceChannelId;
+    if (!canal || antes.channelId === ahora.channelId) return;
+    if (antes.channelId === canal) return llegadas.marcar(guildId, ahora.id); // se va: si vuelve pronto, sin saludo
+    if (ahora.channelId !== canal || apagadas.tiene(guildId) || sinSaludos.tiene(guildId)) return;
+    if (!llegadas.toca(guildId, ahora.id)) return;
+    void (async () => {
+      const miembro = await ahora.guild.members.fetch(ahora.id).catch(() => null);
+      if (!miembro || miembro.user.bot) return;
+      if (!porSaludar.has(guildId)) {
+        porSaludar.set(guildId, new Map());
+        setTimeout(() => void saludar(guildId).catch((err) => voces.error({ err, sala: guildId }, "no pude saludar")), 2_500);
+      }
+      porSaludar.get(guildId)!.set(ahora.id, { persona: ahora.id, nombre: miembro.displayName });
+    })();
+  });
 
   manager.on("playerCreate", entrar);
   manager.on("playerDestroy", (player) => {

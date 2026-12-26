@@ -28,6 +28,8 @@ Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD
 
 **Sorteos y equipos** (entre quienes están en tu canal de voz): `/sorteo` elige a alguien y `/equipos tamano:2` arma un 2 contra 2 (sin `tamano`, dos equipos con todos). Por voz: «Kate, ¿quién empieza?», «Kate, haz equipos de tres», «Kate, sortea sin mí».
 
+**Saludo:** si Kate está en el canal, saluda a quien entra usando lo que recuerda de esa persona (no repite si vuelve antes de 30 minutos). Se quita con `/kate saludos activos:False`.
+
 La cola se guarda en `data/sessions.json` (al cerrar y cada minuto) y se restaura al reiniciar si hay alguien escuchando.
 
 ## YouTube (OAuth)

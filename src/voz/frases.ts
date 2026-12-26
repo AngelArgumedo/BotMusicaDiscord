@@ -14,6 +14,8 @@ export const FRASES = {
   olvidado: "Listo, ya no recuerdo nada de ti.",
   radio_si: "Modo radio activado.",
   radio_no: "Modo radio apagado.",
+  bienvenido: "Hola, bienvenido.",
+  bienvenidos: "Hola, bienvenidos.",
 } as const;
 export type Clave = keyof typeof FRASES;
 

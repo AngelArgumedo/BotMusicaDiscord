@@ -362,3 +362,32 @@ test("radio: apagada no hace nada; encendida pide el Mix y lo pedido pasa delant
   await ponerRadio(player, "sala-radio", false, "bot");
   assert.deepEqual(cola.map((t) => t.info.identifier), ["p"]);
 });
+
+test("saluda con lo que recuerda, y con un saludo simple si falla el modelo", async () => {
+  entorno.memoria.aprender("77", ["Juega de portero"]);
+  let pedido = "";
+  let dicho = "";
+  let caido = false;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (String(url).includes("fish.audio")) return (dicho = JSON.parse(String(init.body)).text), new Response("mp3");
+    pedido = String(init.body);
+    return caido ? new Response("boom", { status: 500 }) : Response.json({ choices: [{ message: { content: "Llegó el portero." } }] });
+  }) as typeof fetch;
+  const pasos: string[] = [];
+  assert.equal(await kateSola([], pasos).saludar("s1", [{ persona: "77", nombre: "Ana" }]), true);
+  assert.match(pedido, /Juega de portero/);
+  assert.equal(dicho, "Llegó el portero.");
+  assert.deepEqual(pasos, ["habla"]);
+  caido = true;
+  await kateSola([], pasos).saludar("s1", [{ persona: "77", nombre: "Ana" }, { persona: "78", nombre: "Beto" }]);
+  assert.equal(dicho, "Hola, bienvenidos.");
+});
+
+test("no vuelve a saludar a quien se fue hace poco", async () => {
+  const { Llegadas } = await import("../../src/voz/saludo.js");
+  const l = new Llegadas();
+  assert.ok(l.toca("s", "1", 0));
+  l.marcar("s", "1", 0);
+  assert.ok(!l.toca("s", "1", 60_000));
+  assert.ok(l.toca("s", "1", 31 * 60_000));
+});

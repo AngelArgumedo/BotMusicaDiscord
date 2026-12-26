@@ -9,6 +9,8 @@ export const kate: Command = {
     .addSubcommand((s) => s.setName("apagar").setDescription("Deja de escuchar; la música sigue"))
     .addSubcommand((s) => s.setName("encender").setDescription("Vuelve a escuchar y a contestar"))
     .addSubcommand((s) => s.setName("olvidar").setDescription("Borra lo que Kate recuerda de ti"))
+    .addSubcommand((s) => s.setName("saludos").setDescription("Que salude o no a quien entra al canal")
+      .addBooleanOption((o) => o.setName("activos").setDescription("¿Saludar?").setRequired(true)))
     .setContexts(0),
   async execute(interaction) {
     const responder = (content: string) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
@@ -25,6 +27,12 @@ export const kate: Command = {
     const player = interaction.client.lavalink.getPlayer(sala);
     const canal = interaction.member instanceof GuildMember ? interaction.member.voice.channelId : null;
     if (player && canal !== player.voiceChannelId) return void (await responder("Tienes que estar en mi mismo canal de voz."));
+
+    if (accion === "saludos") {
+      const si = interaction.options.getBoolean("activos", true);
+      await voz.saludos(sala, si);
+      return void (await interaction.reply(si ? "👋 Saludaré a quien entre al canal." : "🤐 Ya no saludo a quien entre."));
+    }
 
     await interaction.deferReply();
     await voz.escuchar(sala, accion === "encender");
