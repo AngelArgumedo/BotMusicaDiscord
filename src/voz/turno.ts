@@ -32,6 +32,13 @@ export interface Entorno {
 export const nombreSeguro = (nombre: string) =>
   nombre.replace(/[\s:]+/g, " ").trim().slice(0, 32) || "Alguien";
 
+/** "hoy", "ayer" o "hace 5 días": una fecha suelta no le dice nada al modelo. */
+export function hace(ts: number, ahora = Date.now()): string {
+  const dia = (t: number) => Math.floor((t - 5 * 3600_000) / 86_400_000); // hora de Colombia
+  const dias = dia(ahora) - dia(ts);
+  return dias <= 0 ? "hoy" : dias === 1 ? "ayer" : `hace ${dias} días`;
+}
+
 export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[] {
   // La personalidad va primero y no cambia: así se cachea. Lo variable, después.
   const mensajes: Mensaje[] = [{ role: "system", content: e.persona }];
@@ -52,6 +59,13 @@ export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[]
     mensajes.push({
       role: "system",
       content: "Puedes controlar la música, sortear y armar equipos con tus herramientas. Cuando te pidan algo de eso, llama a la herramienta: nunca digas que lo hiciste sin haberla llamado, ni elijas al azar por tu cuenta. Después confirma en una frase corta.",
+    });
+  }
+  const episodios = e.memoria.episodios(quien.sala);
+  if (episodios.length) {
+    mensajes.push({
+      role: "system",
+      content: `Cosas que pasaron antes en este grupo. Úsalas solo si vienen a cuento.\n\n${episodios.map((x) => `- ${hace(x.creado)}: ${x.resumen}`).join("\n")}`,
     });
   }
   for (const t of e.memoria.historial(quien.sala)) {
@@ -170,7 +184,7 @@ export async function* turno(
   // Se recuerda solo lo que alcanzó a decir.
   const nombre = nombreSeguro(quien.nombre);
   if (dichas.length) {
-    e.memoria.recordar(quien.sala, `${nombre}: ${texto}`, dichas.join(" "));
+    e.memoria.recordar(quien.sala, `${nombre}: ${texto}`, dichas.join(" "), quien.persona);
     // En segundo plano: nadie debe esperar a la segunda llamada al modelo.
     void extraerHechos(e.cfg, nombre, texto)
       .then((h) => h.length && e.memoria.aprender(quien.persona, h))

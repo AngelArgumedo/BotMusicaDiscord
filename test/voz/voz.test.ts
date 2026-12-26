@@ -90,7 +90,7 @@ test("la memoria persiste, separa personas y olvida solo lo pedido", async () =>
   m.aprender("111", ["Su gato se llama Pixel."]); // repetido
   m.aprender("222", ["Trabaja en Cali"]);
   m.recordar("s1", "Ana: hola", "ey");
-  await m.cerrar();
+  m.cerrar();
 
   const otra = await Memoria.abrir(dir);
   assert.deepEqual(otra.hechos("111"), ["Su gato se llama Pixel"]);

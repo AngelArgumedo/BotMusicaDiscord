@@ -8,6 +8,7 @@ import { controlDePlayer } from "./control.js";
 import { Frases } from "./frases.js";
 import { Hablar } from "./hablar.js";
 import { Memoria } from "./memoria.js";
+import { dormir } from "./sueno.js";
 import { Oido } from "./oido.js";
 import { cargarPersona } from "./persona.js";
 import type { Entorno } from "./turno.js";
@@ -40,6 +41,13 @@ export async function registrarVoz(client: Client): Promise<void> {
   const cfg = cargarVozConfig();
   const entorno: Entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };
   const altavoz = new Altavoz();
+  const { memoria } = entorno;
+  memoria.copiar();
+  // Cada tanto: resumir las charlas que ya se callaron y, una vez al día, copiar.
+  setInterval(() => {
+    for (const sala of memoria.porDormir(15 * 60_000, 20)) void dormir(cfg, memoria, sala);
+    memoria.copiar();
+  }, 5 * 60_000).unref();
   const apagadas = await Salas.abrir(cfg.dataDir, "voz-apagada.json");
   const sinSaludos = await Salas.abrir(cfg.dataDir, "saludos-apagados.json");
   const llegadas = new Llegadas();
@@ -126,7 +134,7 @@ export async function registrarVoz(client: Client): Promise<void> {
     );
     salas.set(guildId, { hablar, oido });
 
-    avisar("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya.");
+    avisar("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya. Recuerdo lo que me cuentan; `/kate olvidar` borra lo tuyo.");
   };
 
   voz = {
@@ -186,6 +194,7 @@ export async function registrarVoz(client: Client): Promise<void> {
     salas.delete(player.guildId);
     sala?.oido?.cerrar();
     sala?.hablar.callar();
+    void dormir(cfg, memoria, player.guildId); // se acabó la reunión
   });
   voces.info("voz activada");
 }
