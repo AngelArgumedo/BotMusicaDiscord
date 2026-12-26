@@ -10,6 +10,8 @@ export interface Pista {
 export interface Cola {
   /** ¿Hay una canción puesta (sonando o en pausa)? */
   readonly sonando: boolean;
+  /** El título de esa canción. */
+  actual(): string | undefined;
   titulos(): string[];
   poner(pista: Pista): Promise<void>;
   agregar(pista: Pista): Promise<void>;
@@ -43,7 +45,7 @@ const DEFINICIONES: Herramienta[] = [
     ahora: { type: "boolean", description: "true solo si piden que suene ya, sin esperar turno" },
   }, ["consulta"]),
   definir("siguiente_cancion", "Pasa a la siguiente canción de la cola (siguiente, sáltala, otra)."),
-  definir("ver_cola", "Dice qué canciones hay en la cola."),
+  definir("ver_cola", "Escribe en el chat la lista de canciones en cola (qué hay en la cola, qué sigue)."),
   definir("modo_radio", "Activa o desactiva seguir con canciones parecidas cuando se acabe la cola.", {
     encender: { type: "boolean" },
   }, ["encender"]),
@@ -60,7 +62,22 @@ const DEFINICIONES: Herramienta[] = [
  * Las acciones no se aplican al momento sino que se apuntan en `pendientes`,
  * para ejecutarlas cuando Kate termine de hablar: así su voz no pisa la canción.
  */
-export function herramientasMusica(control: ControlMusica, pendientes: (() => Promise<void>)[]): Herramientas {
+const EN_LISTA = 20; // más no cabe bien en un mensaje; el resto se ve con /queue
+
+export function escribirCola(actual: string | undefined, titulos: string[]): string {
+  const corto = (t: string) => t.slice(0, 80);
+  return [
+    ...(actual ? [`🎶 **Sonando:** ${corto(actual)}`] : []),
+    ...titulos.slice(0, EN_LISTA).map((t, i) => `**${i + 1}.** ${corto(t)}`),
+    ...(titulos.length > EN_LISTA ? [`…y ${titulos.length - EN_LISTA} más (\`/queue\`)`] : []),
+  ].join("\n");
+}
+
+export function herramientasMusica(
+  control: ControlMusica,
+  pendientes: (() => Promise<void>)[],
+  escribir: (texto: string) => void,
+): Herramientas {
   let porSonar = false; // ya se apuntó una canción en este turno
   return {
     definiciones: DEFINICIONES,
@@ -92,7 +109,9 @@ export function herramientasMusica(control: ControlMusica, pendientes: (() => Pr
         }
         case "ver_cola": {
           const titulos = control.cola.titulos();
-          return titulos.length ? `En cola (${titulos.length}): ${titulos.slice(0, 5).join(" | ")}` : "La cola está vacía.";
+          if (!titulos.length) return "No hay más canciones en la cola.";
+          escribir(escribirCola(control.cola.actual(), titulos));
+          return `La lista ya está escrita en el chat. No la leas: di solo que quedan ${titulos.length} y que sigue «${titulos[0]}».`;
         }
         case "modo_radio": {
           const si = args.encender !== false;

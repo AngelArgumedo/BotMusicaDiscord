@@ -36,6 +36,7 @@ export function controlDePlayer(
       get sonando() {
         return !!player.queue.current;
       },
+      actual: () => player.queue.current?.info.title,
       titulos: () => player.queue.tracks.map((t) => t.info.title),
       async poner(p) {
         if (!player.queue.current) {

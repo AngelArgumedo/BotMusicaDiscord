@@ -35,6 +35,7 @@ function control(pasos: string[], cola: string[] = [], sonando = false): Control
     buscar: async (q) => (pasos.push(`buscar ${q}`), { encoded: q, title: q }),
     cola: {
       get sonando() { return sonando; },
+      actual: () => (sonando ? "La que suena" : undefined),
       titulos: () => [...cola],
       poner: async (p) => void pasos.push(`poner ${p.title}`),
       agregar: async (p) => { if (sonando) cola.push(p.title); else { sonando = true; pasos.push(`poner ${p.title}`); } },
@@ -148,13 +149,16 @@ test("lo que se pide con música puesta espera turno, y 'siguiente' avanza", asy
   const cola: string[] = [];
   const c = control(pasos, cola);
   const pendientes: (() => Promise<void>)[] = [];
-  const h = herramientasMusica(c, pendientes);
+  const escrito: string[] = [];
+  const h = herramientasMusica(c, pendientes, (t) => void escrito.push(t));
   const hacer = async () => { for (const accion of pendientes.splice(0)) await accion(); };
 
   assert.match(await h.ejecutar("poner_musica", { consulta: "A" }), /Empieza/);
   assert.match(await h.ejecutar("poner_musica", { consulta: "B" }), /cola/);
   await hacer();
   assert.deepEqual(pasos.filter((p) => p.startsWith("poner")), ["poner A"]);
+  assert.match(await h.ejecutar("ver_cola", {}), /No la leas.*quedan 1 .*«B»/);
+  assert.deepEqual(escrito, ["🎶 **Sonando:** La que suena\n**1.** B"]);
   await h.ejecutar("siguiente_cancion", {});
   await hacer();
   assert.equal(pasos.at(-1), "poner B");

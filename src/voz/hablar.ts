@@ -252,7 +252,7 @@ export class Hablar {
         return;
       }
       const herramientas = juntar(
-        herramientasMusica(this.r.musica(quien), this.pendientes),
+        herramientasMusica(this.r.musica(quien), this.pendientes, (t) => this.r.avisar(t)),
         herramientasSorteo(() => this.r.participantes(), (t) => this.r.avisar(t)),
       );
       const entorno = { ...this.entorno, herramientas };
