@@ -18,18 +18,18 @@ export type Mensaje =
   | { role: "assistant"; content: string; tool_calls: LlamadaHerramienta[] }
   | { role: "tool"; content: string; tool_call_id: string };
 
-function peticion(cfg: VozConfig, mensajes: Mensaje[], stream: boolean, signal?: AbortSignal, tools?: Herramienta[], maxTokens = 200) {
+function peticion(cfg: VozConfig, mensajes: Mensaje[], stream: boolean, signal?: AbortSignal, tools?: Herramienta[], maxTokens = 200, temperature?: number) {
   return pedir("xAI", URL_LLM, {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.xaiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: cfg.modeloLlm, messages: mensajes, max_tokens: maxTokens, stream, ...(tools && { tools }) }),
+    body: JSON.stringify({ model: cfg.modeloLlm, messages: mensajes, max_tokens: maxTokens, temperature, stream, ...(tools && { tools }) }),
     timeoutMs: 15_000,
     signal,
   });
 }
 
-export async function completar(cfg: VozConfig, mensajes: Mensaje[], maxTokens?: number): Promise<string> {
-  const datos = (await (await peticion(cfg, mensajes, false, undefined, undefined, maxTokens)).json()) as {
+export async function completar(cfg: VozConfig, mensajes: Mensaje[], maxTokens?: number, temperature?: number): Promise<string> {
+  const datos = (await (await peticion(cfg, mensajes, false, undefined, undefined, maxTokens, temperature)).json()) as {
     choices?: { message?: { content?: string } }[];
   };
   return datos.choices?.[0]?.message?.content?.trim() ?? "";

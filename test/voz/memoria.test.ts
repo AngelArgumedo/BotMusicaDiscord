@@ -34,7 +34,7 @@ test("al dormir guarda el episodio y corrige lo que cambió, solo de quien toca"
   let pedido = "";
   modelo("```json\n" + JSON.stringify({
     episodio: { resumen: "Ana contó que se mudó a Bogotá.", importancia: 7 },
-    personas: [{ persona: "P1", nuevos: [], cambios: [{ id: cali!.id, texto: "Vive en Bogotá" }, { id: portero!.id, texto: "" }] }],
+    personas: [{ persona: "Ana", nuevos: ["Vive en Bogotá desde el lunes"], cambios: [{ id: cali!.id, texto: "Vive en Bogotá" }, { id: portero!.id, texto: "" }] }],
   }) + "\n```", (c) => (pedido = c.messages[1].content));
   await dormir(cfg, m, "s");
 

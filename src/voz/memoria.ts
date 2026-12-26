@@ -75,6 +75,13 @@ const ESQUEMA = `
     episodio INTEGER NOT NULL REFERENCES episodios (id) ON DELETE CASCADE, persona TEXT NOT NULL);
 `;
 
+/** ¿Uno ya está contenido en el otro? "Es delantero" y "Ahora es delantero (ya no portero)". */
+const contenido = (a: string, b: string) => {
+  const x = raices(a);
+  const y = raices(b);
+  return comunes(x, y) / (Math.min(x.size, y.size) || 1) >= 0.8;
+};
+
 export class Memoria {
   /** Sube con cada olvido: lo que se estaba resumiendo en ese momento ya no vale. */
   olvidos = 0;
@@ -196,7 +203,8 @@ export class Memoria {
           if (texto) this.correr("UPDATE hechos SET texto = ?, actualizado = ? WHERE id = ? AND persona = ?", texto, ahora, id, persona);
           else this.correr("DELETE FROM hechos WHERE id = ? AND persona = ?", id, persona);
         }
-        this.aprender(persona, nuevos, ahora);
+        // El modelo a veces repite como nuevo lo que acaba de corregir.
+        this.aprender(persona, nuevos.filter((n) => !cambios.some((c) => c.texto && contenido(n, c.texto))), ahora);
       }
       if (sueno.episodio) {
         const { lastInsertRowid } = this.correr(
