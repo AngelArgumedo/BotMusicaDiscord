@@ -71,6 +71,7 @@ test("con música: carga por adelantado, baja una vez, devuelve el volumen y ret
   let cargas = 0;
   let capas = 0;
   const hablar = new Hablar({
+    participantes: async () => [],
     musica: () => control([]),
     ruta: () => "/player",
     log: mudo,
@@ -116,6 +117,7 @@ test("sin música: la voz es la pista principal, la cola no ve sus eventos y la 
   const pasos: string[] = [];
   const voz = { info: { uri: "http://127.0.0.1:0/x.mp3" } };
   const hablar = new Hablar({
+    participantes: async () => [],
     musica: () => control(pasos),
     ruta: () => "/player",
     log: mudo,
@@ -209,6 +211,7 @@ test("órdenes directas: solo si la frase es exactamente eso", () => {
 /** Una Kate sin música, cuyo audio principal termina solo. */
 function kateSola(avisos: string[], pasos: string[], opciones: { sinReproducir?: boolean; control?: ControlMusica } = {}) {
   const hablar: InstanceType<typeof Hablar> = new Hablar({
+    participantes: async () => [],
     musica: () => opciones.control ?? control(pasos),
     ruta: () => "/player",
     log: mudo,

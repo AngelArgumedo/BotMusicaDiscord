@@ -26,6 +26,8 @@ Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD
 ## Comandos
 `/play` (con autocompletado y opción `fuente`), `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/loop`, `/shuffle`, `/seek`, `/remove`, `/ping`. El mensaje de "sonando ahora" incluye botones de pausa, saltar, loop y parar.
 
+**Sorteos y equipos** (entre quienes están en tu canal de voz): `/sorteo` elige a alguien y `/equipos tamano:2` arma un 2 contra 2 (sin `tamano`, dos equipos con todos). Por voz: «Kate, ¿quién empieza?», «Kate, haz equipos de tres», «Kate, sortea sin mí».
+
 La cola se guarda en `data/sessions.json` (al cerrar y cada minuto) y se restaura al reiniciar si hay alguien escuchando.
 
 ## YouTube (OAuth)

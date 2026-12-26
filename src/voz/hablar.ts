@@ -14,6 +14,7 @@ import { Despertador } from "./despertar.js";
 import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
 import { ordenDirecta, type Orden } from "./ordenes.js";
+import { herramientasSorteo, juntar } from "./sorteos.js";
 import { transcribir } from "./stt.js";
 import { turno, type Entorno, type Quien } from "./turno.js";
 
@@ -26,6 +27,8 @@ export interface Reproductor {
   /** El volumen normal de la música. */
   volumen(): number;
   musica(quien: Quien): ControlMusica;
+  /** Quiénes están en el canal de voz, para sorteos y equipos. */
+  participantes(): Promise<string[]>;
   /** Mensaje en el canal de texto, para lo que no se puede decir por voz. */
   avisar(texto: string): void;
   log: Logger;
@@ -275,7 +278,11 @@ export class Hablar {
         const problema = await this.ordenar(quien, orden);
         if (problema) await decirFija(problema);
       } else {
-        const entorno = { ...this.entorno, herramientas: herramientasMusica(this.r.musica(quien), this.pendientes) };
+        const herramientas = juntar(
+          herramientasMusica(this.r.musica(quien), this.pendientes),
+          herramientasSorteo(() => this.r.participantes(), (t) => this.r.avisar(t)),
+        );
+        const entorno = { ...this.entorno, herramientas };
         let oracion = "";
         for await (const e of turno(entorno, quien, { texto }, signal)) {
           if (e.tipo === "oracion") {

@@ -46,7 +46,7 @@ export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[]
   if (e.herramientas) {
     mensajes.push({
       role: "system",
-      content: "Puedes controlar la música con tus herramientas. Cuando te pidan algo de la música, llama a la herramienta: nunca digas que lo hiciste sin haberla llamado. Después confirma en una frase corta.",
+      content: "Puedes controlar la música, sortear y armar equipos con tus herramientas. Cuando te pidan algo de eso, llama a la herramienta: nunca digas que lo hiciste sin haberla llamado, ni elijas al azar por tu cuenta. Después confirma en una frase corta.",
     });
   }
   for (const t of e.memoria.historial(quien.sala)) {

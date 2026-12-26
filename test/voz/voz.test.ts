@@ -153,3 +153,26 @@ test("si el modelo falla a mitad, se recuerda lo que alcanzó a decir", async ()
   await assert.rejects(juntar(turno(e, ana, { texto: "hola" })), /se cortó/);
   assert.equal(e.memoria.historial("s1")[0]?.kate, "Primera.");
 });
+
+test("sorteos: nadie se repite, los equipos salen completos y sobra el resto", async () => {
+  const { ajustar, repartir, sortear } = await import("../../src/services/sorteo.js");
+  const { herramientasSorteo } = await import("../../src/voz/sorteos.js");
+  const gente = ["Ana", "Beto", "Caro", "Dani", "Eli"];
+
+  assert.equal(new Set(sortear(gente, 3)).size, 3);
+  const dos = repartir(gente, { porEquipo: 2 });
+  assert.ok(typeof dos !== "string");
+  assert.deepEqual([dos.equipos.map((e) => e.length), dos.sobran.length], [[2, 2], 1]);
+  assert.deepEqual([...dos.equipos.flat(), ...dos.sobran].sort(), gente);
+  const mitades = repartir(gente);
+  assert.ok(typeof mitades !== "string");
+  assert.deepEqual(mitades.equipos.map((e) => e.length), [3, 2]);
+  assert.equal(typeof repartir(gente, { porEquipo: 3 }), "string");
+  assert.deepEqual(ajustar(["Ána", "Beto"], ["ana"], ["Juan"]), ["Beto", "Juan"]);
+
+  const escrito: string[] = [];
+  const caja = herramientasSorteo(async () => gente, (t) => escrito.push(t));
+  await caja.ejecutar("armar_equipos", { por_equipo: 2, sin: ["Eli"] });
+  assert.match(escrito[0]!, /Equipo 2/);
+  assert.doesNotMatch(escrito[0]!, /Eli|Esperan/);
+});

@@ -14,6 +14,7 @@ import type { Entorno } from "./turno.js";
 import { registro } from "../log.js";
 import { agregarPedido, ponerRadio, radioActiva } from "../services/radio.js";
 import { Salas } from "../utils/salas.js";
+import { enCanal } from "../utils/canal.js";
 
 const voces = registro("voz");
 
@@ -81,7 +82,7 @@ export async function registrarVoz(client: Client): Promise<void> {
 
     const avisar = (texto: string) => {
       const canal = player.textChannelId ? client.channels.cache.get(player.textChannelId) : null;
-      if (canal?.isTextBased() && "send" in canal) void canal.send(texto.slice(0, 1900)).catch(() => undefined);
+      if (canal?.isTextBased() && "send" in canal) void canal.send({ content: texto.slice(0, 1900), allowedMentions: { parse: [] } }).catch(() => undefined);
     };
 
     const hablar = new Hablar(
@@ -96,6 +97,7 @@ export async function registrarVoz(client: Client): Promise<void> {
             radioActiva: () => radioActiva(guildId),
             ponerRadio: (si) => ponerRadio(player, guildId, si, client.user!.id),
           }),
+        participantes: () => enCanal(client.guilds.cache.get(guildId), player.voiceChannelId),
         avisar,
         log,
       },
