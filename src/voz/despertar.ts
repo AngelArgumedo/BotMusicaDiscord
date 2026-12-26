@@ -10,6 +10,20 @@ const soloElNombre = (texto: string) => {
   return !/\p{L}/u.test(resto);
 };
 
+// "cambio" cierra la petición, como en los radios. No cuenta cuando es parte de la
+// frase ("el cambio", "cambio de canción").
+const CIERRE = /(?<!\p{L})(?<!(?<!\p{L})(?:el|un|al|del|de|mi|tu|su|ese|este|no|yo|me|lo) )cambio(?!\p{L})(?! de(?!\p{L}))/giu;
+
+/** Quita lo que venga después del último "cambio": suele ser charla con los amigos. */
+export function cortarEnCierre(texto: string): string {
+  for (const cierre of [...texto.matchAll(CIERRE)].reverse()) {
+    const antes = texto.slice(0, cierre.index).replace(/[\s,;:.-]+$/u, "");
+    // Si antes no queda una petición, ese "cambio" no estaba cerrando nada.
+    if (antes && !soloElNombre(antes) && nombraAKate(antes) === nombraAKate(texto)) return antes;
+  }
+  return texto;
+}
+
 /**
  * Decide qué frases van a Kate. Quien dice solo "Kate" (y hace una pausa) tiene
  * unos segundos para terminar la petición sin repetir el nombre.

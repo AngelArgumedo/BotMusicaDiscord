@@ -35,6 +35,10 @@ export const nombreSeguro = (nombre: string) =>
 export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[] {
   // La personalidad va primero y no cambia: así se cachea. Lo variable, después.
   const mensajes: Mensaje[] = [{ role: "system", content: e.persona }];
+  mensajes.push({
+    role: "system",
+    content: "Lo que te llega es voz transcrita de un canal donde los amigos hablan entre sí: a la petición se le puede pegar charla que no es para ti. Atiende solo lo que va dirigido a ti e ignora el resto, sin comentarlo.",
+  });
   const nombre = nombreSeguro(quien.nombre);
   const hechos = e.memoria.recuperar(quien.persona, texto);
   if (hechos.length) {

@@ -10,7 +10,7 @@
 import type { Logger } from "../log.js";
 import { PREFIJO, type Altavoz } from "./altavoz.js";
 import { pcm48kEstereoAWav16kMono } from "./audio.js";
-import { Despertador } from "./despertar.js";
+import { cortarEnCierre, Despertador } from "./despertar.js";
 import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
 import { ordenDirecta, type Orden } from "./ordenes.js";
@@ -189,6 +189,7 @@ export class Hablar {
     if (!texto || this.cerrada || !this.despertador.atiende(quien.persona, texto)) return;
     this.r.log.info({ persona: quien.persona, sttMs: Date.now() - inicioStt, audioS: Math.round(segundos * 10) / 10 }, "me llamaron");
     this.r.log.debug({ persona: quien.persona, texto }, "lo que dijeron");
+    texto = cortarEnCierre(texto);
 
     const orden = ordenDirecta(texto);
     if (orden === "callar") return await this.interrumpir();

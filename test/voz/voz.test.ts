@@ -176,3 +176,17 @@ test("sorteos: nadie se repite, los equipos salen completos y sobra el resto", a
   assert.match(escrito[0]!, /Equipo 2/);
   assert.doesNotMatch(escrito[0]!, /Eli|Esperan/);
 });
+
+test("'cambio' cierra la petición y lo que sigue se ignora", async () => {
+  const { cortarEnCierre } = await import("../../src/voz/despertar.js");
+  for (const [dicho, queda] of [
+    ["Kate, pon El Preso, cambio. Sí, ya voy, cúbreme.", "Kate, pon El Preso"],
+    ["Kate, siguiente, cambio.", "Kate, siguiente"],
+    ["Kate, pon Un cambio de Fruko, cambio, oye pásame el arma", "Kate, pon Un cambio de Fruko"],
+    ["pon El Preso cambio y fuera", "pon El Preso"],
+    ["Kate, cambio de canción", "Kate, cambio de canción"],
+    ["Kate, cambio", "Kate, cambio"],
+    ["yo cambio de arma. Kate, pausa", "yo cambio de arma. Kate, pausa"],
+    ["Kate, ¿cuándo cambió eso?", "Kate, ¿cuándo cambió eso?"],
+  ]) assert.equal(cortarEnCierre(dicho!), queda, dicho);
+});
