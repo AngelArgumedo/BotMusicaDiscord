@@ -3,7 +3,6 @@ import type { Client } from "discord.js";
 import type { LavalinkNode, Player, Track } from "lavalink-client";
 import { pickProvider } from "../providers/registry.js";
 import { Altavoz } from "./altavoz.js";
-import { Apagadas } from "./apagadas.js";
 import { cargarVozConfig } from "./config.js";
 import { controlDePlayer } from "./control.js";
 import { Frases } from "./frases.js";
@@ -13,6 +12,8 @@ import { Oido } from "./oido.js";
 import { cargarPersona } from "./persona.js";
 import type { Entorno } from "./turno.js";
 import { registro } from "../log.js";
+import { agregarPedido, ponerRadio, radioActiva } from "../services/radio.js";
+import { Salas } from "../utils/salas.js";
 
 const voces = registro("voz");
 
@@ -36,7 +37,7 @@ export async function registrarVoz(client: Client): Promise<void> {
   const cfg = cargarVozConfig();
   const entorno: Entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };
   const altavoz = new Altavoz();
-  const apagadas = await Apagadas.abrir(cfg.dataDir);
+  const apagadas = await Salas.abrir(cfg.dataDir, "voz-apagada.json");
   const frases = new Frases(cfg);
   void frases.precargar(); // tenerlas en disco antes de que hagan falta
   // Apagada, la sala conserva a `hablar` (filtra los eventos de su voz) pero no tiene oído.
@@ -89,7 +90,12 @@ export async function registrarVoz(client: Client): Promise<void> {
         ruta,
         estado: () => (!player.queue.current ? "nada" : player.paused ? "pausada" : "sonando"),
         volumen: () => player.volume,
-        musica: (quien) => controlDePlayer(player, buscar(quien.persona)),
+        musica: (quien) =>
+          controlDePlayer(player, buscar(quien.persona), {
+            agregar: (track) => agregarPedido(player, track, client.user!.id),
+            radioActiva: () => radioActiva(guildId),
+            ponerRadio: (si) => ponerRadio(player, guildId, si, client.user!.id),
+          }),
         avisar,
         log,
       },

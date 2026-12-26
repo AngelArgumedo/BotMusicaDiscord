@@ -1,4 +1,5 @@
 import { MessageFlags, SlashCommandBuilder } from "discord.js";
+import { radioActiva } from "../services/radio.js";
 import { requirePlayer } from "../utils/player.js";
 import { escapeMd, formatDuration, trackEmbed, trackLine } from "../utils/format.js";
 import type { Command } from "./types.js";
@@ -36,7 +37,7 @@ export const skip: Command = {
     if (!current) return void (await interaction.reply({ content: "No hay nada que saltar.", flags: MessageFlags.Ephemeral }));
     await interaction.reply(`⏭️ Saltada: **${escapeMd(current.info.title)}**`);
     if (player.queue.tracks.length) await player.skip();
-    else await player.stopPlaying(true, false);
+    else await player.stopPlaying(true, radioActiva(player.guildId));
   },
 };
 

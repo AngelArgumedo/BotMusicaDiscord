@@ -5,7 +5,18 @@ import type { ControlMusica, Pista } from "./musica.js";
 /**
  * Se crea al empezar cada turno. `buscarPistas` es lo mismo que hace /play.
  */
-export function controlDePlayer(player: Player, buscarPistas: (consulta: string) => Promise<Track[]>): ControlMusica {
+export interface Extras {
+  /** Meter en la cola lo que pide una persona. */
+  agregar(track: Track): Promise<void>;
+  radioActiva(): boolean;
+  ponerRadio(si: boolean): Promise<void>;
+}
+
+export function controlDePlayer(
+  player: Player,
+  buscarPistas: (consulta: string) => Promise<Track[]>,
+  extras: Extras,
+): ControlMusica {
   const encontradas = new Map<string, Track>();
   const vigente = player.queue.current; // la que sonaba cuando pidieron "siguiente"
 
@@ -35,17 +46,26 @@ export function controlDePlayer(player: Player, buscarPistas: (consulta: string)
         await player.skip();
       },
       async agregar(p) {
-        await player.queue.add(pista(p));
+        await extras.agregar(pista(p));
         await arrancar();
       },
       async siguiente() {
         // Si la canción ya cambió sola mientras Kate hablaba, no saltar otra.
-        if (player.queue.current === vigente && player.queue.tracks.length) await player.skip();
+        if (player.queue.current !== vigente) return;
+        if (player.queue.tracks.length) await player.skip();
+        // Con la radio puesta, saltar la última trae otra tanda.
+        else if (extras.radioActiva()) await player.stopPlaying(true, true);
       },
       async detener() {
         await player.queue.splice(0, player.queue.tracks.length);
         if (player.queue.current) await player.stopPlaying(true, false);
       },
+    },
+    radio: {
+      get activa() {
+        return extras.radioActiva();
+      },
+      poner: (si) => extras.ponerRadio(si),
     },
     async pausar(pausada) {
       if (!player.queue.current || player.paused === pausada) return;

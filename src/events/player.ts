@@ -2,6 +2,8 @@ import { Events, type Client, type Message } from "discord.js";
 import { controlsRow } from "../utils/buttons.js";
 import { trackEmbed } from "../utils/format.js";
 import { registro } from "../log.js";
+import { anotar, esDeRadio } from "../services/radio.js";
+import type { Track } from "lavalink-client";
 
 /** Mensajes en el canal de texto y limpieza cuando el canal de voz queda vacío. */
 export function registerPlayerEvents(client: Client): void {
@@ -22,10 +24,11 @@ export function registerPlayerEvents(client: Client): void {
 
   manager.on("trackStart", async (player, track) => {
     if (!track) return;
+    anotar(player, track as Track, client.user!.id);
     await clearButtons(player.guildId);
     const channel = player.textChannelId ? getText(client, player.textChannelId) : null;
     const msg = await channel
-      ?.send({ embeds: [trackEmbed(track, "Sonando ahora")], components: [controlsRow(player)] })
+      ?.send({ embeds: [trackEmbed(track, esDeRadio(track, client.user!.id) ? "📻 Radio" : "Sonando ahora")], components: [controlsRow(player)] })
       .catch(() => undefined);
     if (msg) nowPlaying.set(player.guildId, msg);
   });

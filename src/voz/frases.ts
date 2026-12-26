@@ -12,6 +12,8 @@ export const FRASES = {
   nada_sonando: "No hay nada sonando.",
   fallo_musica: "No pude hacer eso con la música.",
   olvidado: "Listo, ya no recuerdo nada de ti.",
+  radio_si: "Modo radio activado.",
+  radio_no: "Modo radio apagado.",
 } as const;
 export type Clave = keyof typeof FRASES;
 

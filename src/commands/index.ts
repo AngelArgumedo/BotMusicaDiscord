@@ -3,8 +3,9 @@ import { ping } from "./ping.js";
 import { play } from "./play.js";
 import { unir } from "./unir.js";
 import { kate } from "./kate.js";
+import { radio } from "./radio.js";
 import type { Command } from "./types.js";
 
 export const commands: Command[] = [
-  ping, play, unir, kate, pause, resume, skip, stop, queue, nowplaying, volume, loop, shuffle, seek, remove,
+  ping, play, unir, kate, radio, pause, resume, skip, stop, queue, nowplaying, volume, loop, shuffle, seek, remove,
 ];

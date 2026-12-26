@@ -20,6 +20,7 @@ export interface Cola {
 export interface ControlMusica {
   buscar(consulta: string): Promise<Pista>;
   cola: Cola;
+  radio: { readonly activa: boolean; poner(si: boolean): Promise<void> };
   pausar(pausada: boolean): Promise<void>;
   volumen(): number;
   ponerVolumen(nivel: number): Promise<void>;
@@ -43,6 +44,9 @@ const DEFINICIONES: Herramienta[] = [
   }, ["consulta"]),
   definir("siguiente_cancion", "Pasa a la siguiente canción de la cola (siguiente, sáltala, otra)."),
   definir("ver_cola", "Dice qué canciones hay en la cola."),
+  definir("modo_radio", "Activa o desactiva seguir con canciones parecidas cuando se acabe la cola.", {
+    encender: { type: "boolean" },
+  }, ["encender"]),
   definir("pausar_musica", "Pausa la música."),
   definir("reanudar_musica", "Continúa la música pausada."),
   definir("detener_musica", "Quita la música y vacía la cola."),
@@ -82,12 +86,17 @@ export function herramientasMusica(control: ControlMusica, pendientes: (() => Pr
         case "reanudar_musica": return luego(() => control.pausar(false), "Vuelve a sonar.");
         case "siguiente_cancion": {
           const [proxima] = control.cola.titulos();
+          if (!proxima && control.radio.activa) return luego(() => control.cola.siguiente(), "Va otra de la radio.");
           if (!proxima) return "No hay más canciones en la cola; sigue la que está.";
           return luego(() => control.cola.siguiente(), `Sigue «${proxima}».`);
         }
         case "ver_cola": {
           const titulos = control.cola.titulos();
           return titulos.length ? `En cola (${titulos.length}): ${titulos.slice(0, 5).join(" | ")}` : "La cola está vacía.";
+        }
+        case "modo_radio": {
+          const si = args.encender !== false;
+          return luego(() => control.radio.poner(si), si ? "Modo radio activado." : "Modo radio apagado.");
         }
         case "detener_musica": return luego(() => control.cola.detener(), "Quitada.");
         case "volumen_musica": {

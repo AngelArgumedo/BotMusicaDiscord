@@ -209,9 +209,13 @@ export class Hablar {
         return "olvidado";
       }
       const c = this.r.musica(quien);
+      if (orden === "radio_si" || orden === "radio_no") {
+        await c.radio.poner(orden === "radio_si");
+        return orden;
+      }
       if (!c.cola.sonando) return "nada_sonando";
       if (orden === "siguiente") {
-        if (!c.cola.titulos().length) return "sin_siguiente";
+        if (!c.cola.titulos().length && !c.radio.activa) return "sin_siguiente";
         await c.cola.siguiente();
       } else if (orden === "pausa" || orden === "reanudar") {
         await c.pausar(orden === "pausa");

@@ -2,6 +2,7 @@ import { Events, MessageFlags, type ButtonInteraction, type Client } from "disco
 import { BUTTON_PREFIX, controlsRow, type ButtonAction } from "../utils/buttons.js";
 import { requirePlayer } from "../utils/player.js";
 import { registro } from "../log.js";
+import { radioActiva } from "../services/radio.js";
 
 const NEXT_LOOP = { off: "queue", queue: "track", track: "off" } as const;
 
@@ -22,7 +23,7 @@ async function handle(interaction: ButtonInteraction): Promise<void> {
     case "skip":
       await interaction.reply({ content: `⏭️ Saltada por ${interaction.user}`, flags: MessageFlags.SuppressNotifications });
       if (player.queue.tracks.length) await player.skip();
-      else await player.stopPlaying(true, false);
+      else await player.stopPlaying(true, radioActiva(player.guildId));
       break;
     case "stop":
       await interaction.update({ components: [] });

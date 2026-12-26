@@ -5,6 +5,8 @@ import { obtenerPlayer } from "../utils/player.js";
 import { hayVoz } from "../voz/kate.js";
 import type { Command } from "./types.js";
 import { registro } from "../log.js";
+import { agregarPedido } from "../services/radio.js";
+import type { Track } from "lavalink-client";
 
 export const play: Command = {
   data: new SlashCommandBuilder()
@@ -43,13 +45,13 @@ export const play: Command = {
     }
 
     if (result.loadType === "playlist") {
-      await player.queue.add(result.tracks);
+      await agregarPedido(player, result.tracks as Track[], interaction.client.user.id);
       await interaction.editReply(
         `📃 Añadida la playlist **${escapeMd(result.playlist?.title ?? "Playlist")}** (${result.tracks.length} canciones).`,
       );
     } else {
       const track = result.tracks[0]!;
-      await player.queue.add(track);
+      await agregarPedido(player, track as Track, interaction.client.user.id);
       const heading = player.playing || player.queue.tracks.length > 1 ? "Añadida a la cola" : "Reproduciendo";
       await interaction.editReply({ embeds: [trackEmbed(track, heading)] });
     }

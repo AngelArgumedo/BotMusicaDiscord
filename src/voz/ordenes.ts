@@ -1,10 +1,12 @@
 // Órdenes cortas que no hace falta pasar por el modelo: salen antes, gratis y
 // funcionan aunque el modelo falle. Solo cuentan si la frase es exactamente eso;
 // ante la duda, que decida el modelo.
-export type Orden = "callar" | "siguiente" | "pausa" | "reanudar" | "subir" | "bajar" | "olvidar";
+export type Orden = "callar" | "siguiente" | "pausa" | "reanudar" | "subir" | "bajar" | "olvidar" | "radio_si" | "radio_no";
 
 const ORDENES: [Orden, RegExp][] = [
   ["callar", /^(callate|calla|silencio|shh+)$/],
+  ["radio_si", /^((pon|activa|enciende) )?(el )?modo radio$/],
+  ["radio_no", /^(quita|apaga|desactiva) (el |la )?(modo )?radio$/],
   ["olvidar", /^(olvidame|olvidate de mi|(olvida|borra) (todo )?lo que (sabes|recuerdas) (de|sobre) mi|borra mi memoria)$/],
   ["siguiente", /^((la )?siguiente( cancion)?|otra cancion|pasa (la|de) cancion|salta(la)?( la| esa| esta)?( cancion)?|skip|next)$/],
   ["pausa", /^(pausa|pausala|pon pausa|pausa (la )?(musica|cancion))$/],

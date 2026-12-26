@@ -8,6 +8,7 @@ import { writeFile } from "node:fs/promises";
 import { recuperarTrasCaida, restoreSessions, saveSessions } from "./services/sessions.js";
 import { hayVoz, registrarVoz } from "./voz/kate.js";
 import { registro } from "./log.js";
+import { seguirConRadio } from "./services/radio.js";
 
 const bot = registro("bot");
 const audio = registro("audio");
@@ -44,7 +45,12 @@ client.lavalink = new LavalinkManager({
     onDisconnect: { autoReconnect: true, destroyPlayer: false },
     // Sin voz, salir 5 min después de acabar la cola. Con voz se queda conversando
     // hasta que se quede sola o le den /stop.
-    ...(conVoz ? {} : { onEmptyQueue: { destroyAfterMs: 5 * 60 * 1000 } }),
+    onEmptyQueue: {
+      autoPlayFunction: async (player, ultima) => {
+        if (client.user) await seguirConRadio(player, ultima, client.user);
+      },
+      ...(!conVoz && { destroyAfterMs: 5 * 60 * 1000 }),
+    },
   },
   client: { id: config.DISCORD_CLIENT_ID, username: "BotMusica" },
 });

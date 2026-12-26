@@ -20,7 +20,8 @@ const { herramientasMusica } = await import("../../src/voz/musica.js");
 const { controlDePlayer } = await import("../../src/voz/control.js");
 const { Frases } = await import("../../src/voz/frases.js");
 const { ordenDirecta } = await import("../../src/voz/ordenes.js");
-const { Apagadas } = await import("../../src/voz/apagadas.js");
+const { Salas } = await import("../../src/utils/salas.js");
+const { agregarPedido, elegir, seguirConRadio, ponerRadio, titulo } = await import("../../src/services/radio.js");
 
 const { pino } = await import("pino");
 const mudo = pino({ level: "silent" });
@@ -40,6 +41,7 @@ function control(pasos: string[], cola: string[] = [], sonando = false): Control
       siguiente: async () => void pasos.push(`poner ${cola.shift()}`),
       detener: async () => {},
     },
+    radio: { activa: false, poner: async (si) => void pasos.push(`radio ${si}`) },
     pausar: async () => {},
     volumen: () => 80,
     ponerVolumen: async () => {},
@@ -178,7 +180,11 @@ test("sobre el reproductor real: agregar encola, poner salta a la nueva y detene
     skip: async () => player.play(),
     stopPlaying: async () => void (pasos.push("para"), (player.queue.current = null)),
   };
-  const c = controlDePlayer(player, async (q) => [track(q)]);
+  const c = controlDePlayer(player, async (q) => [track(q)], {
+    agregar: (t) => player.queue.add(t),
+    radioActiva: () => false,
+    ponerRadio: async () => {},
+  });
   await c.cola.agregar(await c.buscar("A"));
   await c.cola.agregar(await c.buscar("B"));
   assert.deepEqual(pasos, ["suena A"]);
@@ -195,6 +201,7 @@ test("órdenes directas: solo si la frase es exactamente eso", () => {
     ["Kate, siguiente canción.", "siguiente"], ["Kate, cállate", "callar"], ["Oye Kate, pausa la música porfa", "pausa"],
     ["Kate, súbele", "subir"], ["Kate, bájale a la música", "bajar"], ["Kate, continúa", "reanudar"],
     ["Kate, olvida lo que sabes de mí", "olvidar"], ["Kate, olvídame", "olvidar"], ["Kate, ¿olvidaste mi nombre?", null],
+    ["Kate, pon modo radio", "radio_si"], ["Kate, quita la radio", "radio_no"], ["Kate, pon la radio de Fruko", null],
     ["Kate, pon la siguiente de Fruko", null], ["Kate, ¿por qué te callas?", null], ["Kate, quita la música", null],
   ] as const) assert.equal(ordenDirecta(texto), orden, texto);
 });
@@ -296,8 +303,59 @@ test("'olvida lo que sabes de mí' borra solo lo de quien lo pide", async () => 
 
 test("la escucha apagada sigue apagada tras un reinicio", async () => {
   const dir = mkdtempSync(join(tmpdir(), "apagada-"));
-  await (await Apagadas.abrir(dir)).poner("s", true);
-  assert.equal((await Apagadas.abrir(dir)).tiene("s"), true);
-  await (await Apagadas.abrir(dir)).poner("s", false);
-  assert.equal((await Apagadas.abrir(dir)).tiene("s"), false);
+  await (await Salas.abrir(dir, "a.json")).poner("s", true);
+  assert.equal((await Salas.abrir(dir, "a.json")).tiene("s"), true);
+  await (await Salas.abrir(dir, "a.json")).poner("s", false);
+  assert.equal((await Salas.abrir(dir, "a.json")).tiene("s"), false);
+});
+
+const cancion = (id: string, title: string, extra: object = {}) =>
+  ({ encoded: id, info: { identifier: id, title, author: "Artista", duration: 200_000, sourceName: "youtube", ...extra } }) as any;
+
+test("radio: no repite la misma canción ni mete recopilaciones", () => {
+  assert.equal(titulo("El Preso (Video Oficial) [4K]"), "el preso");
+  const elegidas = elegir(
+    [
+      cancion("1", "El Preso"),
+      cancion("2", "Fruko - El Preso (Letra)"),
+      cancion("3", "Salsa mix 1 hora", { duration: 3_600_000 }),
+      cancion("4", "Cali Pachanguero"),
+      cancion("5", "Cali Pachanguero (Official Video)"),
+      cancion("6", "Rebelión"),
+    ],
+    [{ id: "1", titulo: "el preso" }],
+    3,
+  );
+  // Fuera: la misma (1), otra subida de ella (2), la de una hora (3) y el duplicado (5).
+  assert.deepEqual(elegidas.map((t) => t.info.identifier), ["4", "6"]);
+});
+
+test("radio: apagada no hace nada; encendida pide el Mix y lo pedido pasa delante", async () => {
+  const consultas: string[] = [];
+  const cola: any[] = [];
+  const datos = new Map<string, unknown>();
+  const player: any = {
+    guildId: "sala-radio",
+    getData: (k: string) => datos.get(k),
+    search: async ({ query }: { query: string }, quien: { id: string }) => {
+      consultas.push(query);
+      return { loadType: "playlist", tracks: [{ ...cancion("9", "Otra canción"), requester: quien }] };
+    },
+    queue: {
+      tracks: cola,
+      add: async (t: any, i?: number) => void cola.splice(i ?? cola.length, 0, ...[t].flat()),
+      splice: async (i: number, n: number) => void cola.splice(i, n),
+    },
+  };
+  await seguirConRadio(player, cancion("abc", "Semilla"), { id: "bot" });
+  assert.equal(consultas.length, 0);
+
+  await ponerRadio(player, "sala-radio", true, "bot");
+  await seguirConRadio(player, cancion("abc", "Semilla"), { id: "bot" });
+  assert.deepEqual(consultas, ["https://www.youtube.com/watch?v=abc&list=RDabc"]);
+  await agregarPedido(player, cancion("p", "Pedida"), "bot");
+  assert.deepEqual(cola.map((t) => t.info.identifier), ["p", "9"]);
+
+  await ponerRadio(player, "sala-radio", false, "bot");
+  assert.deepEqual(cola.map((t) => t.info.identifier), ["p"]);
 });
