@@ -40,7 +40,8 @@ export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[]
     content: "Lo que te llega es voz transcrita de un canal donde los amigos hablan entre sí: a la petición se le puede pegar charla que no es para ti. Atiende solo lo que va dirigido a ti e ignora el resto, sin comentarlo.",
   });
   const nombre = nombreSeguro(quien.nombre);
-  const hechos = e.memoria.recuperar(quien.persona, texto);
+  // Van todos: son pocos, y el modelo relaciona "mascota" con "gato" mejor que buscando palabras.
+  const hechos = e.memoria.hechos(quien.persona);
   if (hechos.length) {
     mensajes.push({
       role: "system",

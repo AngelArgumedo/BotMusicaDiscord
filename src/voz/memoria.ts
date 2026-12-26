@@ -7,7 +7,6 @@ const voz = registro("voz");
 const MAX_TURNOS = 12;
 const TTL_TURNOS_MS = 24 * 3600_000; // el olvido es una característica
 const MAX_HECHOS_POR_PERSONA = 60;
-const HECHOS_POR_TURNO = 5;
 const UMBRAL_DUPLICADO = 0.7;
 
 export interface Turno {
@@ -61,17 +60,6 @@ export class Memoria {
 
   hechos(persona: string): string[] {
     return this.datos.hechos[persona] ?? [];
-  }
-
-  /** Los hechos de esa persona que vienen a cuento de lo que acaba de decir. */
-  recuperar(persona: string, consulta: string): string[] {
-    const q = raices(consulta);
-    return this.hechos(persona)
-      .map((h) => ({ h, puntos: comunes(q, raices(h)) }))
-      .filter((x) => x.puntos > 0)
-      .sort((a, b) => b.puntos - a.puntos)
-      .slice(0, HECHOS_POR_TURNO)
-      .map((x) => x.h);
   }
 
   aprender(persona: string, nuevos: string[]): void {

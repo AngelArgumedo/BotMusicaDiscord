@@ -93,9 +93,8 @@ test("la memoria persiste, separa personas y olvida solo lo pedido", async () =>
   await m.cerrar();
 
   const otra = await Memoria.abrir(dir);
-  assert.deepEqual(otra.recuperar("111", "¿cómo se llama mi gato?"), ["Su gato se llama Pixel"]);
-  assert.deepEqual(otra.recuperar("222", "mi gato"), []);
-  assert.deepEqual(otra.recuperar("222", "dónde trabajo"), ["Trabaja en Cali"]);
+  assert.deepEqual(otra.hechos("111"), ["Su gato se llama Pixel"]);
+  assert.deepEqual(otra.hechos("222"), ["Trabaja en Cali"]);
   otra.olvidar("s1", "111");
   assert.equal(otra.historial("s1").length, 0);
   assert.equal(otra.hechos("222").length, 1);
