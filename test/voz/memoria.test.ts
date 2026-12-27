@@ -94,3 +94,12 @@ test("la charla reciente son 12 turnos de las últimas 24 horas, y las fechas se
   assert.equal(hace(ahora, ahora), "hoy");
   assert.equal(hace(ahora - 3 * 86_400_000, ahora), "hace 3 días");
 });
+
+test("le recuerda cómo empezaron sus últimas respuestas, justo antes de la petición", async () => {
+  const m = await Memoria.abrir(await carpeta());
+  m.recordar("s", "Ana: pon salsa", "[happy] Listo, ya puse la salsa.", "1");
+  const mensajes = conversacion({ cfg, memoria: m, persona: "Kate" }, { sala: "s", persona: "1", nombre: "Ana" }, "hola");
+  const aviso = mensajes.at(-2)!;
+  assert.equal(aviso.role, "system");
+  assert.match(aviso.content, /«Listo, ya puse la»/);
+});

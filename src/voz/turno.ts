@@ -39,6 +39,10 @@ export function hace(ts: number, ahora = Date.now()): string {
   return dias <= 0 ? "hoy" : dias === 1 ? "ayer" : `hace ${dias} días`;
 }
 
+/** Las primeras palabras de una respuesta, sin las etiquetas de emoción. */
+const arranque = (dicho: string) =>
+  dicho.replace(/\[[^\]]*\]/g, " ").trim().split(/\s+/).slice(0, 4).join(" ");
+
 export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[] {
   // La personalidad va primero y no cambia: así se cachea. Lo variable, después.
   const mensajes: Mensaje[] = [{ role: "system", content: e.persona }];
@@ -58,7 +62,7 @@ export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[]
   if (e.herramientas) {
     mensajes.push({
       role: "system",
-      content: "Puedes controlar la música, sortear y armar equipos con tus herramientas. Cuando te pidan algo de eso, llama a la herramienta: nunca digas que lo hiciste sin haberla llamado, ni elijas al azar por tu cuenta. Después confirma en una frase corta.",
+      content: "Puedes controlar la música, sortear y armar equipos con tus herramientas. Cuando te pidan algo de eso, llama a la herramienta: nunca digas que lo hiciste sin haberla llamado, ni elijas al azar por tu cuenta. Después confirma con muy pocas palabras (a veces basta una) y cada vez distinto; no anuncies que «ya va sonando».",
     });
   }
   const episodios = e.memoria.episodios(quien.sala);
@@ -68,8 +72,17 @@ export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[]
       content: `Cosas que pasaron antes en este grupo. Úsalas solo si vienen a cuento.\n\n${episodios.map((x) => `- ${hace(x.creado)}: ${x.resumen}`).join("\n")}`,
     });
   }
-  for (const t of e.memoria.historial(quien.sala)) {
+  const historial = e.memoria.historial(quien.sala);
+  for (const t of historial) {
     mensajes.push({ role: "user", content: t.usuario }, { role: "assistant", content: t.kate });
+  }
+  // Sin esto el modelo copia sus propias respuestas del historial y se vuelve un disco rayado.
+  const arranques = [...new Set(historial.slice(-5).map((t) => arranque(t.kate)).filter(Boolean))];
+  if (arranques.length) {
+    mensajes.push({
+      role: "system",
+      content: `Tus últimas respuestas empezaron así: ${arranques.map((a) => `«${a}»`).join(", ")}. No empieces igual ni repitas esas fórmulas.`,
+    });
   }
   mensajes.push({ role: "user", content: `${nombre}: ${texto}` });
   return mensajes;

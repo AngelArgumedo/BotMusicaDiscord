@@ -129,6 +129,11 @@ test("solo contesta cuando la llaman", () => {
   d.atiende("1", "Kate", 10_000);
   assert.ok(!d.atiende("1", "nada", 30_000)); // caducó
 });
+test("hablar de Kate no es llamarla", () => {
+  for (const no of ["la culpa de la Kate", "esa es la canción de Kate", "pregúntenle a la keit"]) assert.ok(!nombraAKate(no), no);
+  for (const si of ["la culpa es de la Kate. Kate, defiéndete", "cuéntame una de, Kate", "Kate, pon una de Kate Bush"]) assert.ok(nombraAKate(si), si);
+});
+
 
 test("si el modelo falla a mitad, se recuerda lo que alcanzó a decir", async () => {
   simular();

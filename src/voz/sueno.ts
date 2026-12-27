@@ -9,9 +9,9 @@ const INSTRUCCIONES = `Eres la memoria de Kate, que acompaña a un grupo de amig
 {"episodio": {"resumen": "...", "importancia": 1-10} o null,
  "personas": [{"persona": "P1", "nuevos": ["..."], "cambios": [{"id": 12, "texto": "..."}]}]}
 
-episodio: una o dos frases en pasado sobre lo que merezca recordarse (qué hicieron, qué celebraron, de qué hablaron), con nombres. null si solo hubo órdenes de música, saludos o charla vacía.
+episodio: una o dos frases en pasado sobre lo que haga memorable la charla, con nombres: qué hicieron o celebraron, de qué hablaron, chistes internos, apodos, pullas entre amigos, anécdotas, discusiones graciosas, o la música que marcó el rato y quién la pedía. La recocha cuenta: meses después sirve para molestar con cariño. null solo si fueron órdenes sueltas, saludos o pruebas sin nada que contar.
 importancia: 1 es trivial; 10 es algo muy importante para alguien.
-nuevos: hechos duraderos que dijo esa persona y que no estaban ya.
+nuevos: hechos duraderos que dijo esa persona y que no estaban ya, incluidos sus apodos y sus gustos musicales (si dijo que le gusta algo, o pidió varias veces el mismo artista o género; una sola canción no es un gusto).
 cambios: hechos guardados que la charla dejó desactualizados, con su id y el texto corregido; texto "" para borrar uno que dejó de ser cierto.
 
 Antes de responder, compara UNO POR UNO los hechos guardados con la charla: si la charla contradice o actualiza uno, tiene que ir en cambios con su id. Lo que vaya en cambios no se repite en nuevos.

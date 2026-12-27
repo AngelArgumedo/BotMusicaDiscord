@@ -3,7 +3,13 @@
 const NOMBRE = /(^|[^\p{L}])(kate|keite?|kait|keyt|cate|cait|queit)(?=$|[^\p{L}])/iu;
 const VENTANA_MS = 8_000;
 
-export const nombraAKate = (texto: string) => NOMBRE.test(texto);
+// "la Kate" o "de Kate" es hablar de ella, no llamarla. Con una coma en medio
+// ("dime de, Kate...") sí cuenta.
+const NOMBRES = new RegExp(NOMBRE.source, "giu");
+const MENCION = /(?<!\p{L})(la|de|del)\s+$/iu;
+
+export const nombraAKate = (texto: string) =>
+  [...texto.matchAll(NOMBRES)].some((m) => !MENCION.test(texto.slice(0, m.index + m[1]!.length)));
 
 const soloElNombre = (texto: string) => {
   const resto = texto.replace(NOMBRE, " ").replace(/\b(oye|hola|ey|eh)\b/giu, " ");
