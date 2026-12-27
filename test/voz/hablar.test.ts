@@ -395,3 +395,64 @@ test("no vuelve a saludar a quien se fue hace poco", async () => {
   assert.ok(!l.toca("s", "1", 60_000));
   assert.ok(l.toca("s", "1", 31 * 60_000));
 });
+
+// Tramas MP3 de verdad (MPEG-2, 64 kbps, 22 050 Hz, 26 ms cada una), sin contenido.
+const audioDe = (tramas: number) => Buffer.concat(Array.from({ length: tramas }, () => {
+  const trama = Buffer.alloc(208);
+  trama.set([0xff, 0xf3, 0x80, 0xc0]);
+  return trama;
+}));
+
+/** Kate con música puesta y un NodeLink que nunca avisa de que la capa terminó. */
+function kateConMusica(pedidos: string[], estado: () => "sonando" | "nada" = () => "sonando", alPonerCapa = () => {}, tramas = 20) {
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (String(url).endsWith("/stt")) return Response.json({ text: "Kate, hola", duration: 1, language: "es" });
+    if (String(url).includes("fish.audio")) return new Response(new Uint8Array(audioDe(tramas)));
+    const cuerpo = JSON.parse(String(init.body));
+    return cuerpo.stream ? sse([{ content: "Uno. " }, { content: "Dos." }]) : Response.json({ choices: [{ message: { content: "[]" } }] });
+  }) as typeof fetch;
+  let capas = 0;
+  const hablar: InstanceType<typeof Hablar> = new Hablar({
+    participantes: async () => [],
+    musica: () => control([]),
+    ruta: () => "/player",
+    log: mudo,
+    avisar: () => {},
+    estado,
+    volumen: () => 80,
+    api: async <T>(method: string, path: string, body?: any) => {
+      if (method === "GET") return { loadType: "track", data: { encoded: "voz" } } as T;
+      if (path.includes("/mix")) pedidos.push(`${method} mix`);
+      if (method === "POST") alPonerCapa();
+      if (method === "PATCH" && body?.track) {
+        pedidos.push(`pista desde ${body.position}`);
+        setTimeout(() => hablar.evento({ type: "TrackEndEvent", reason: "finished", track: { info: { uri: "http://127.0.0.1:0/x.mp3" } } }, () => {}), 10);
+      }
+      return (method === "POST" ? { id: `c${++capas}` } : {}) as T;
+    },
+  }, altavoz, entorno, new Frases(cfg));
+  return hablar;
+}
+
+test("sin aviso de NodeLink, la siguiente frase entra al terminar el audio y se quita la capa", async () => {
+  const pedidos: string[] = [];
+  const hablar = kateConMusica(pedidos);
+  const inicio = Date.now();
+  await hablar.frase(ana("m1"), pcm);
+  assert.deepEqual(pedidos, ["POST mix", "DELETE mix", "POST mix", "DELETE mix"]);
+  assert.ok(Date.now() - inicio < 5_000, `tardó ${Date.now() - inicio} ms`);
+});
+
+test("si la canción acaba a mitad de frase, sigue desde donde iba", async () => {
+  const pedidos: string[] = [];
+  let estado: "sonando" | "nada" = "sonando";
+  // La canción se acaba 150 ms después de que la primera frase empiece a sonar.
+  const hablar: InstanceType<typeof Hablar> = kateConMusica(pedidos, () => estado, () => void setTimeout(() => {
+    estado = "nada";
+    hablar.evento({ type: "TrackEndEvent", reason: "finished", track: { info: { uri: "https://youtube/x" } } }, () => {});
+  }, 150), 100); // 2,6 s de audio: queda bastante por decir
+  await hablar.frase(ana("m2"), pcm);
+  const retomada = pedidos.find((p) => p.startsWith("pista desde"));
+  const desde = Number(retomada?.split(" ").at(-1));
+  assert.ok(desde > 0 && desde < 500, `${retomada}`);
+});

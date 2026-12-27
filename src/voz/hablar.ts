@@ -9,7 +9,7 @@
  */
 import type { Logger } from "../log.js";
 import { PREFIJO, type Altavoz } from "./altavoz.js";
-import { pcm48kEstereoAWav16kMono } from "./audio.js";
+import { duracionMp3, pcm48kEstereoAWav16kMono } from "./audio.js";
 import { cortarEnCierre, Despertador } from "./despertar.js";
 import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
@@ -50,7 +50,10 @@ const MIN_SEGUNDOS = 0.45; // "Kate" a secas es muy corto
 const MAX_SEGUNDOS = 20; // lo que pase de aquí no se envía a transcribir
 const MAX_STT_A_LA_VEZ = 3;
 const MIN_RMS = 150;
-const ESPERA_MAX_MS = 30_000; // por si se pierde el aviso de que terminó de sonar
+const ESPERA_MAX_MS = 30_000; // si no se sabe cuánto dura el audio
+// NodeLink no avisa de que una capa terminó, así que se cuenta lo que dura el audio.
+const MARGEN_CAPA_MS = 700;
+const MARGEN_PISTA_MS = 3_000; // como pista sí avisa; esto es solo por si se pierde
 const ESPERA_PETICION_MS = 20_000; // lo que aguanta una petición hecha mientras estaba ocupada
 const AVISO_CADA_MS = 5 * 60_000;
 
@@ -128,6 +131,7 @@ export class Hablar {
     }
     if (msg.type === "TrackEndEvent" && this.ocupado && (msg.reason === "finished" || msg.reason === "loadFailed")) {
       this.retenido = seguir; // la siguiente espera a que Kate termine
+      for (const avisar of this.capas.values()) avisar(); // la capa murió con la canción
       return true;
     }
     return false;
@@ -147,10 +151,11 @@ export class Hablar {
   private async rampar(a: number, ms = 350): Promise<void> {
     const mia = ++this.rampa;
     const desde = this.nivel ?? this.r.volumen();
-    for (let k = 1; k <= 5 && mia === this.rampa; k++) {
-      this.nivel = Math.round(desde + ((a - desde) * k) / 5);
+    // Pocos pasos: NodeLink rechaza las órdenes muy seguidas.
+    for (let k = 1; k <= 3 && mia === this.rampa; k++) {
+      this.nivel = Math.round(desde + ((a - desde) * k) / 3);
       await this.r.api("PATCH", this.r.ruta(), { volume: this.nivel }).catch(() => undefined);
-      await new Promise((r) => setTimeout(r, ms / 5));
+      await new Promise((r) => setTimeout(r, ms / 3));
     }
   }
 
@@ -320,7 +325,8 @@ export class Hablar {
           bajada = true;
         }
         const apartada = !!aparcada;
-        sonando = cargada.then((encoded) => this.sonar(encoded, signal, apartada)).then(() => void (dijo = true), perdida);
+        const dura = duracionMp3(mp3);
+        sonando = cargada.then((encoded) => this.sonar(encoded, dura, signal, apartada)).then(() => void (dijo = true), perdida);
       } catch (err) {
         perdida(err as Error);
       }
@@ -386,9 +392,9 @@ export class Hablar {
   }
 
   /** Reproduce una pista de voz y vuelve cuando terminó de sonar. */
-  private async sonar(encoded: string, signal: AbortSignal, apartada: boolean): Promise<void> {
+  private async sonar(encoded: string, dura: number, signal: AbortSignal, apartada: boolean): Promise<void> {
     if (signal.aborted) return;
-    if (apartada || this.estado() !== "sonando") return await this.sonarComoPista(encoded, 0);
+    if (apartada || this.estado() !== "sonando") return await this.sonarComoPista(encoded, 0, dura);
 
     const inicio = Date.now();
     const { id } = await this.r.api<{ id: string }>("POST", `${this.r.ruta()}/mix`, { track: { encoded }, volume: 1.0 });
@@ -396,19 +402,22 @@ export class Hablar {
     await this.esperar((avisar) => {
       if (this.capasTerminadas.has(id)) avisar();
       else this.capas.set(id, avisar);
-    });
+    }, dura ? dura + MARGEN_CAPA_MS : ESPERA_MAX_MS);
     this.capas.delete(id);
+    // Si sigue puesta, quitarla: se acumulan y solo caben unas pocas.
+    await this.r.api("DELETE", `${this.r.ruta()}/mix/${id}`).catch(() => undefined);
     // La canción acabó debajo de la frase: seguir desde donde iba.
-    if (this.estado() === "nada" && !signal.aborted) {
-      const posicion = Date.now() - inicio;
+    const posicion = Date.now() - inicio;
+    // Si ya casi había terminado, no hay nada que retomar (y pedir más allá del final falla).
+    if (this.estado() === "nada" && !signal.aborted && !(dura && posicion > dura - 500)) {
       this.r.log.info({ posicionMs: posicion }, "la canción acabó, sigo como pista principal");
-      await this.sonarComoPista(encoded, posicion);
+      await this.sonarComoPista(encoded, posicion, dura && dura - posicion);
     }
   }
 
-  private async sonarComoPista(encoded: string, position: number): Promise<void> {
+  private async sonarComoPista(encoded: string, position: number, queda: number): Promise<void> {
     try {
-      const fin = this.esperar((avisar) => (this.alTerminarPista = avisar));
+      const fin = this.esperar((avisar) => (this.alTerminarPista = avisar), queda ? queda + MARGEN_PISTA_MS : ESPERA_MAX_MS);
       await this.r.api("PATCH", this.r.ruta(), { track: { encoded }, position, paused: false, volume: 100 });
       await fin;
     } finally {
@@ -419,9 +428,9 @@ export class Hablar {
     }
   }
 
-  private esperar(registrar: (avisar: () => void) => void): Promise<void> {
+  private esperar(registrar: (avisar: () => void) => void, ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const tope = setTimeout(resolve, ESPERA_MAX_MS);
+      const tope = setTimeout(resolve, ms);
       registrar(() => {
         clearTimeout(tope);
         resolve();
