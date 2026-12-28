@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { cargarVozConfig } from "../../src/voz/config.js";
 import { Memoria } from "../../src/voz/memoria.js";
+import { herramientasRecuerdos } from "../../src/voz/recuerdos.js";
 import { dormir } from "../../src/voz/sueno.js";
 import { conversacion, hace } from "../../src/voz/turno.js";
 
@@ -136,4 +137,17 @@ test("la opinión del creador cuenta sola; la de los amigos, cuando coinciden do
   m.recordar("s", "Ana: hola", "Siempre.", "1");
   opinar("9", true);
   assert.equal(m.valoracionesValidas().length, 1);
+});
+
+test("buscar recuerdos trae momentos viejos y solo los datos de quienes están", async () => {
+  const m = await Memoria.abrir(await carpeta());
+  m.aprender("1", ["Su gato se llama Pixel"]);
+  m.aprender("2", ["Vive en Cali"]);
+  m.recordar("s", "Ana: hola", "Ey.", "1");
+  m.consolidar("s", m.pendientes("s"), { episodio: { resumen: "Celebraron los treinta de Ana", importancia: 8 }, personas: [] });
+  const caja = herramientasRecuerdos({ memoria: m, sala: "s", quien: { persona: "1", nombre: "Ana" }, presentes: async () => [] });
+  const r = await caja.ejecutar("buscar_recuerdos", {});
+  assert.match(r, /treinta de Ana/);
+  assert.match(r, /Pixel/);
+  assert.doesNotMatch(r, /Cali/);
 });

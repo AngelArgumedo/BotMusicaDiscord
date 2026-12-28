@@ -14,6 +14,7 @@ import { cortarEnCierre, Despertador } from "./despertar.js";
 import { calificar } from "./estilo.js";
 import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasGustos, type Presente } from "./gustos.js";
+import { herramientasRecuerdos } from "./recuerdos.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
 import { ordenDirecta, type Orden } from "./ordenes.js";
 import { herramientasSorteo, juntar } from "./sorteos.js";
@@ -272,6 +273,7 @@ export class Hablar {
       const herramientas = juntar(
         herramientasMusica(control, this.pendientes, (t) => this.r.avisar(t), (c) => memoria.pidio(quien.persona, c)),
         herramientasGustos({ cfg, memoria, sala: quien.sala, quien, control, pendientes: this.pendientes, presentes: () => this.r.presentes() }),
+        herramientasRecuerdos({ memoria, sala: quien.sala, quien, presentes: () => this.r.presentes() }),
         herramientasSorteo(() => this.r.participantes(), (t) => this.r.avisar(t)),
       );
       const entorno = { ...this.entorno, herramientas };
