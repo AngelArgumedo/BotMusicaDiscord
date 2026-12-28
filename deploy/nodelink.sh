@@ -34,7 +34,9 @@ echo "→ Generando nodelink-config.js"
   umask 077
   cat > nodelink-config.js <<EOCFG
 export default {
-  sources: { youtube: { cipher: { token: '$(get cipher.env API_TOKEN)' } } }
+  sources: { youtube: { cipher: { token: '$(get cipher.env API_TOKEN)' } } },
+  // Todas las canciones al mismo nivel: unas vienen grabadas mucho más fuerte que otras.
+  playback: { audio: { loudnessNormalizer: true } }
 }
 EOCFG
 )
