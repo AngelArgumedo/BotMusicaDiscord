@@ -12,6 +12,7 @@ const MAX_TURNOS = 12; // los que van en cada petición
 const TTL_TURNOS_MS = 24 * 3600_000; // el olvido es una característica
 const TTL_SIN_RESUMIR_MS = 7 * 24 * 3600_000; // si no logra resumirlos, tampoco se quedan para siempre
 const MAX_HECHOS_POR_PERSONA = 60;
+const MAX_PEDIDOS_POR_PERSONA = 100;
 const UMBRAL_DUPLICADO = 0.7;
 const COPIAS = 7;
 
@@ -73,6 +74,9 @@ const ESQUEMA = `
     importancia INTEGER NOT NULL, creado INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS episodio_personas (
     episodio INTEGER NOT NULL REFERENCES episodios (id) ON DELETE CASCADE, persona TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS pedidos (
+    persona TEXT NOT NULL, titulo TEXT NOT NULL, veces INTEGER NOT NULL, ts INTEGER NOT NULL,
+    PRIMARY KEY (persona, titulo));
 `;
 
 /** ¿Uno ya está contenido en el otro? "Es delantero" y "Ahora es delantero (ya no portero)". */
@@ -228,12 +232,35 @@ export class Memoria {
     ).reverse().map((e) => ({ ...e }));
   }
 
+  /** Una canción que alguien pidió: de ahí salen sus gustos. */
+  pidio(persona: string, titulo: string, ts = Date.now()): void {
+    const limpio = titulo.replace(/\s+/g, " ").trim().slice(0, 150);
+    if (!limpio) return;
+    this.correr(
+      "INSERT INTO pedidos VALUES (?, ?, 1, ?) ON CONFLICT (persona, titulo) DO UPDATE SET veces = veces + 1, ts = excluded.ts",
+      persona, limpio, ts,
+    );
+    this.correr(
+      "DELETE FROM pedidos WHERE persona = ? AND titulo NOT IN (SELECT titulo FROM pedidos WHERE persona = ? ORDER BY ts DESC LIMIT ?)",
+      persona, persona, MAX_PEDIDOS_POR_PERSONA,
+    );
+  }
+
+  /** Lo último que ha pedido. */
+  pedidos(persona: string, cuantos = 30): { titulo: string; veces: number }[] {
+    return this.filas<{ titulo: string; veces: number }>(
+      "SELECT titulo, veces FROM pedidos WHERE persona = ? ORDER BY ts DESC LIMIT ?",
+      persona, cuantos,
+    ).map((p) => ({ ...p }));
+  }
+
   /** Borra la charla del servidor, lo aprendido de quien lo pide y los episodios en que estuvo. */
   olvidar(sala: string, persona: string): void {
     this.olvidos++;
     this.junto(() => {
       this.correr("DELETE FROM turnos WHERE sala = ? OR persona = ?", sala, persona);
       this.correr("DELETE FROM hechos WHERE persona = ?", persona);
+      this.correr("DELETE FROM pedidos WHERE persona = ?", persona);
       this.correr("DELETE FROM episodios WHERE id IN (SELECT episodio FROM episodio_personas WHERE persona = ?)", persona);
     });
     // Las copias anteriores todavía lo tendrían.

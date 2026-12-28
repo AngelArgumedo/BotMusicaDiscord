@@ -2,7 +2,7 @@ import { SlashCommandBuilder } from "discord.js";
 import { escapeMd, trackEmbed } from "../utils/format.js";
 import { listProviders, pickProvider } from "../providers/registry.js";
 import { obtenerPlayer } from "../utils/player.js";
-import { hayVoz } from "../voz/kate.js";
+import { hayVoz, voz } from "../voz/kate.js";
 import type { Command } from "./types.js";
 import { registro } from "../log.js";
 import { agregarPedido } from "../services/radio.js";
@@ -52,6 +52,7 @@ export const play: Command = {
     } else {
       const track = result.tracks[0]!;
       await agregarPedido(player, track as Track, interaction.client.user.id);
+      voz?.pidio(interaction.user.id, `${track.info.title} — ${track.info.author}`);
       const heading = player.playing || player.queue.tracks.length > 1 ? "Añadida a la cola" : "Reproduciendo";
       await interaction.editReply({ embeds: [trackEmbed(track, heading)] });
     }

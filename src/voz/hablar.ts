@@ -12,6 +12,7 @@ import { PREFIJO, type Altavoz } from "./altavoz.js";
 import { duracionMp3, pcm48kEstereoAWav16kMono } from "./audio.js";
 import { cortarEnCierre, Despertador } from "./despertar.js";
 import { FRASES, type Clave, type Frases } from "./frases.js";
+import { herramientasGustos, type Presente } from "./gustos.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
 import { ordenDirecta, type Orden } from "./ordenes.js";
 import { herramientasSorteo, juntar } from "./sorteos.js";
@@ -32,6 +33,8 @@ export interface Reproductor {
   musica(quien: Quien): ControlMusica;
   /** Quiénes están en el canal de voz, para sorteos y equipos. */
   participantes(): Promise<string[]>;
+  /** Los mismos, con su id, para la música según gustos. */
+  presentes(): Promise<Presente[]>;
   /** Mensaje en el canal de texto, para lo que no se puede decir por voz. */
   avisar(texto: string): void;
   log: Logger;
@@ -257,8 +260,11 @@ export class Hablar {
         if (problema) await decirFija(problema);
         return;
       }
+      const control = this.r.musica(quien);
+      const { cfg, memoria } = this.entorno;
       const herramientas = juntar(
-        herramientasMusica(this.r.musica(quien), this.pendientes, (t) => this.r.avisar(t)),
+        herramientasMusica(control, this.pendientes, (t) => this.r.avisar(t), (c) => memoria.pidio(quien.persona, c)),
+        herramientasGustos({ cfg, memoria, sala: quien.sala, quien, control, pendientes: this.pendientes, presentes: () => this.r.presentes() }),
         herramientasSorteo(() => this.r.participantes(), (t) => this.r.avisar(t)),
       );
       const entorno = { ...this.entorno, herramientas };

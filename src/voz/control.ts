@@ -30,7 +30,7 @@ export function controlDePlayer(
       const [t] = await buscarPistas(consulta);
       if (!t?.encoded) throw new Error("sin resultados");
       encontradas.set(t.encoded, t);
-      return { encoded: t.encoded, title: t.info.title };
+      return { encoded: t.encoded, title: t.info.title, autor: t.info.author };
     },
     cola: {
       get sonando() {

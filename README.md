@@ -30,6 +30,8 @@ Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD
 
 **Hablar con Kate:** di «Kate» en la frase («la Kate» o «de Kate» cuentan como hablar *de* ella y no responde). Si justo después vas a hablar con un amigo sin hacer pausa, cierra con «cambio» («Kate, pon El Preso, cambio») y lo que siga se ignora.
 
+**Música según quién está:** «Kate, pon algo que nos guste» o «una para Ana». Elige según lo que cada quien ha pedido (por voz o con `/play`) y lo que le ha contado. `/kate olvidar` también borra eso.
+
 **Memoria** (SQLite en `VOZ_DATA_DIR/memoria.db`): guarda la charla reciente, lo que cada persona le cuenta y, cuando la charla se calma, un resumen de lo que pasó. Solo cuenta lo que se le dice a ella. Deja una copia diaria en `copias/` (7 días). `/kate olvidar` borra lo tuyo y los resúmenes en que estuviste.
 
 **Saludo:** si Kate está en el canal, saluda a quien entra usando lo que recuerda de esa persona (no repite si vuelve antes de 30 minutos). Se quita con `/kate saludos activos:False`.

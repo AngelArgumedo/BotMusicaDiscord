@@ -15,7 +15,7 @@ import type { Entorno } from "./turno.js";
 import { registro } from "../log.js";
 import { agregarPedido, ponerRadio, radioActiva } from "../services/radio.js";
 import { Salas } from "../utils/salas.js";
-import { enCanal } from "../utils/canal.js";
+import { enCanal, presentes } from "../utils/canal.js";
 import { Llegadas, type Llegado } from "./saludo.js";
 
 const voces = registro("voz");
@@ -29,6 +29,8 @@ export interface Voz {
   apagada(sala: string): boolean;
   escuchar(sala: string, si: boolean): Promise<void>;
   olvidar(sala: string, persona: string): void;
+  /** Alguien pidió una canción: cuenta para saber qué le gusta. */
+  pidio(persona: string, cancion: string): void;
   saludos(sala: string, si: boolean): Promise<void>;
 }
 /** Lo que usan los comandos. Queda en null si la voz no está configurada. */
@@ -111,6 +113,7 @@ export async function registrarVoz(client: Client): Promise<void> {
             ponerRadio: (si) => ponerRadio(player, guildId, si, client.user!.id),
           }),
         participantes: () => enCanal(client.guilds.cache.get(guildId), player.voiceChannelId),
+        presentes: () => presentes(client.guilds.cache.get(guildId), player.voiceChannelId),
         avisar,
         log,
       },
@@ -140,6 +143,7 @@ export async function registrarVoz(client: Client): Promise<void> {
   voz = {
     apagada: (sala) => apagadas.tiene(sala),
     olvidar: (sala, persona) => entorno.memoria.olvidar(sala, persona),
+    pidio: (persona, cancion) => entorno.memoria.pidio(persona, cancion),
     saludos: (sala, si) => sinSaludos.poner(sala, !si),
     async escuchar(guildId, si) {
       await apagadas.poner(guildId, !si);

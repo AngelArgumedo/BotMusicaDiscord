@@ -5,6 +5,7 @@ import type { Herramienta } from "./llm.js";
 export interface Pista {
   encoded: string;
   title: string;
+  autor?: string;
 }
 
 export interface Cola {
@@ -77,6 +78,7 @@ export function herramientasMusica(
   control: ControlMusica,
   pendientes: (() => Promise<void>)[],
   escribir: (texto: string) => void,
+  pidio: (cancion: string) => void = () => {},
 ): Herramientas {
   let porSonar = false; // ya se apuntó una canción en este turno
   return {
@@ -92,6 +94,7 @@ export function herramientasMusica(
             const ahora = args.ahora === true;
             const aLaCola = !ahora && (porSonar || control.cola.sonando || control.cola.titulos().length > 0);
             porSonar = true;
+            pidio(t.autor ? `${t.title} — ${t.autor}` : t.title);
             return luego(() => (ahora ? control.cola.poner(t) : control.cola.agregar(t)), aLaCola
               ? `Agregada a la cola: «${t.title}».`
               : `Encontrada: «${t.title}». Empieza a sonar en cuanto termines de hablar.`);
