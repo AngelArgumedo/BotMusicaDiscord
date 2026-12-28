@@ -1,6 +1,7 @@
 import { Events, type Client, type Message } from "discord.js";
 import { controlsRow } from "../utils/buttons.js";
 import { trackEmbed } from "../utils/format.js";
+import { vigilarSoledad } from "../utils/solo.js";
 import { registro } from "../log.js";
 import { anotar, esDeRadio } from "../services/radio.js";
 import type { Track } from "lavalink-client";
@@ -50,18 +51,24 @@ export function registerPlayerEvents(client: Client): void {
     void sendTo(player.textChannelId, "✅ La cola terminó. Sigo aquí un rato por si quieren más.");
   });
 
-  // Si todos los humanos salen del canal de voz, destruir el player.
-  client.on(Events.VoiceStateUpdate, (oldState, newState) => {
-    const guildId = oldState.guild.id;
-    const player = manager.getPlayer(guildId);
-    if (!player?.voiceChannelId) return;
-
-    const channel = oldState.guild.channels.cache.get(player.voiceChannelId);
-    if (!channel?.isVoiceBased()) return;
-    if (channel.members.some((m) => !m.user.bot)) return;
-    void sendTo(player.textChannelId, "👋 Me quedé solo en el canal, me voy.");
-    void player.destroy("channel-empty");
-  });
+  // Si todos los humanos salen del canal de voz, destruir el player a los 5 minutos.
+  const soledad = vigilarSoledad(
+    (guildId) => {
+      const canal = manager.getPlayer(guildId)?.voiceChannelId;
+      const guild = client.guilds.cache.get(guildId);
+      if (!canal || !guild) return false;
+      // Por estados de voz: la caché de miembros puede estar incompleta.
+      return !guild.voiceStates.cache.some((v) => v.channelId === canal && v.id !== client.user!.id && !v.member?.user.bot);
+    },
+    (guildId) => {
+      const player = manager.getPlayer(guildId);
+      if (!player) return;
+      void sendTo(player.textChannelId, "👋 Llevo 5 minutos sin nadie en el canal, me voy.");
+      void player.destroy("channel-empty");
+    },
+  );
+  client.on(Events.VoiceStateUpdate, (_antes, ahora) => soledad.revisar(ahora.guild.id));
+  manager.on("playerDestroy", (player) => soledad.olvidar(player.guildId));
 }
 
 function getText(client: Client, id: string) {
