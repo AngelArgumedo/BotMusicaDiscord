@@ -14,6 +14,9 @@ const TTL_SIN_RESUMIR_MS = 7 * 24 * 3600_000; // si no logra resumirlos, tampoco
 const MAX_HECHOS_POR_PERSONA = 60;
 const MAX_PEDIDOS_POR_PERSONA = 100;
 const MAX_REGLAS = 30; // van todas en cada petición
+const MAX_VALORACIONES = 200;
+const CALIFICABLE_MS = 10 * 60_000; // después ya no se sabe a qué se refiere
+const COINCIDENCIAS = 2; // cuántos amigos hacen falta para que su opinión cuente
 const UMBRAL_DUPLICADO = 0.7;
 const COPIAS = 7;
 
@@ -34,6 +37,14 @@ export interface Episodio {
   resumen: string;
   importancia: number;
   creado: number;
+}
+export interface Valoracion {
+  id: number;
+  creador: number;
+  dicho: string;
+  respuesta: string;
+  voto: number;
+  nota: string;
 }
 /** Lo que sale de dormir sobre una charla. */
 export interface Sueno {
@@ -78,6 +89,11 @@ const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS pedidos (
     persona TEXT NOT NULL, titulo TEXT NOT NULL, veces INTEGER NOT NULL, ts INTEGER NOT NULL,
     PRIMARY KEY (persona, titulo));
+  CREATE TABLE IF NOT EXISTS valoraciones (
+    id INTEGER PRIMARY KEY, sala TEXT NOT NULL, autor TEXT NOT NULL, creador INTEGER NOT NULL,
+    persona TEXT, dicho TEXT NOT NULL, respuesta TEXT NOT NULL, voto INTEGER NOT NULL,
+    nota TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE (autor, respuesta));
+  CREATE TABLE IF NOT EXISTS guia (id INTEGER PRIMARY KEY CHECK (id = 1), texto TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS reglas (id INTEGER PRIMARY KEY, texto TEXT NOT NULL, creado INTEGER NOT NULL);
 `;
 
@@ -91,6 +107,8 @@ const contenido = (a: string, b: string) => {
 export class Memoria {
   /** Sube con cada olvido: lo que se estaba resumiendo en ese momento ya no vale. */
   olvidos = 0;
+  /** Sube con cada calificación puesta o quitada: la guía anterior queda vieja. */
+  cambiosValoracion = 0;
 
   private constructor(private readonly db: DatabaseSync, private readonly dir: string) {}
 
@@ -281,6 +299,68 @@ export class Memoria {
     ).map((e) => e.resumen);
   }
 
+  calificar(o: { sala: string; autor: string; creador: boolean; voto: 1 | -1; nota?: string }, ts = Date.now()): boolean {
+    const [ultima] = this.filas<{ persona: string; usuario: string; kate: string }>(
+      "SELECT persona, usuario, kate FROM turnos WHERE sala = ? AND persona IS NOT NULL AND ts > ? ORDER BY ts DESC, id DESC LIMIT 1",
+      o.sala, ts - CALIFICABLE_MS,
+    );
+    if (!ultima) return false;
+    this.correr(
+      "INSERT OR REPLACE INTO valoraciones (sala, autor, creador, persona, dicho, respuesta, voto, nota, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      o.sala, o.autor, o.creador ? 1 : 0, ultima.persona, ultima.usuario, ultima.kate, o.voto,
+      (o.nota ?? "").replace(/\s+/g, " ").trim().slice(0, 200), ts,
+    );
+    this.correr("DELETE FROM valoraciones WHERE id NOT IN (SELECT id FROM valoraciones ORDER BY ts DESC, id DESC LIMIT ?)", MAX_VALORACIONES);
+    // La opinión de un amigo solo cambia algo cuando otro coincide.
+    if (this.valoracionesValidas().some((v) => v.respuesta === ultima.kate)) this.caducarGuia();
+    return true;
+  }
+
+  /** Las que enseñan algo: las del creador, y las de amigos en las que coinciden varios. */
+  valoracionesValidas(cuantas = 40): Valoracion[] {
+    return this.filas<Valoracion>(
+      `SELECT id, creador, dicho, respuesta, voto, nota FROM valoraciones v WHERE creador = 1
+       UNION ALL
+       SELECT MAX(id), 0, dicho, respuesta, voto, MAX(nota) FROM valoraciones v
+       WHERE creador = 0 AND NOT EXISTS (SELECT 1 FROM valoraciones c WHERE c.creador = 1 AND c.respuesta = v.respuesta)
+       GROUP BY respuesta, voto HAVING COUNT(DISTINCT autor) >= ?
+       ORDER BY 1 DESC LIMIT ?`,
+      COINCIDENCIAS, cuantas,
+    ).map((v) => ({ ...v }));
+  }
+
+  /** Todas, de la más nueva a la más vieja, para revisarlas. */
+  valoraciones(cuantas = 15): Valoracion[] {
+    return this.filas<Valoracion>(
+      "SELECT id, creador, dicho, respuesta, voto, nota FROM valoraciones ORDER BY ts DESC, id DESC LIMIT ?",
+      cuantas,
+    ).map((v) => ({ ...v }));
+  }
+
+  quitarValoracion(id: number): boolean {
+    const quitada = this.correr("DELETE FROM valoraciones WHERE id = ?", id).changes > 0;
+    if (quitada) this.caducarGuia();
+    return quitada;
+  }
+
+  guia(): string {
+    return this.filas<{ texto: string }>("SELECT texto FROM guia WHERE id = 1")[0]?.texto ?? "";
+  }
+
+  ponerGuia(texto: string): void {
+    this.correr("INSERT OR REPLACE INTO guia (id, texto) VALUES (1, ?)", texto);
+  }
+
+  /** ¿Hay calificaciones que todavía no están en la guía? */
+  faltaGuia(): boolean {
+    return !this.filas("SELECT 1 FROM guia").length && this.valoracionesValidas(1).length > 0;
+  }
+
+  private caducarGuia(): void {
+    this.cambiosValoracion++;
+    this.correr("DELETE FROM guia");
+  }
+
   /** Borra la charla del servidor, lo aprendido de quien lo pide y los episodios en que estuvo. */
   olvidar(sala: string, persona: string): void {
     this.olvidos++;
@@ -288,6 +368,8 @@ export class Memoria {
       this.correr("DELETE FROM turnos WHERE sala = ? OR persona = ?", sala, persona);
       this.correr("DELETE FROM hechos WHERE persona = ?", persona);
       this.correr("DELETE FROM pedidos WHERE persona = ?", persona);
+      this.correr("DELETE FROM valoraciones WHERE autor = ? OR persona = ?", persona, persona);
+      this.caducarGuia();
       this.correr("DELETE FROM episodios WHERE id IN (SELECT episodio FROM episodio_personas WHERE persona = ?)", persona);
     });
     // Las copias anteriores todavía lo tendrían.

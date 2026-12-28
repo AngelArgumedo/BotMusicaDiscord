@@ -4,6 +4,7 @@ import type { LavalinkNode, Player, Track } from "lavalink-client";
 import { pickProvider } from "../providers/registry.js";
 import { Altavoz } from "./altavoz.js";
 import { cargarVozConfig } from "./config.js";
+import { aprenderEstilo, calificar } from "./estilo.js";
 import { controlDePlayer } from "./control.js";
 import { Frases } from "./frases.js";
 import { Hablar } from "./hablar.js";
@@ -35,6 +36,8 @@ export interface Voz {
   /** El dueño de la aplicación en Discord. */
   esCreador(usuario: string): Promise<boolean>;
   memoria: Memoria;
+  /** Opinión sobre lo último que dijo Kate; false si no hay nada reciente. */
+  calificar(sala: string, autor: string, voto: 1 | -1, nota?: string): Promise<boolean>;
 }
 /** Lo que usan los comandos. Queda en null si la voz no está configurada. */
 export let voz: Voz | null = null;
@@ -52,6 +55,7 @@ export async function registrarVoz(client: Client): Promise<void> {
   setInterval(() => {
     for (const sala of memoria.porDormir(15 * 60_000, 20)) void dormir(cfg, memoria, sala);
     memoria.copiar();
+    if (memoria.faltaGuia()) void aprenderEstilo(cfg, memoria);
   }, 5 * 60_000).unref();
   const apagadas = await Salas.abrir(cfg.dataDir, "voz-apagada.json");
   const sinSaludos = await Salas.abrir(cfg.dataDir, "saludos-apagados.json");
@@ -157,6 +161,8 @@ export async function registrarVoz(client: Client): Promise<void> {
   voz = {
     memoria,
     esCreador: async (usuario) => usuario === (await creador()),
+    calificar: async (sala, autor, voto, nota) =>
+      calificar(cfg, memoria, { sala, autor, voto, nota, creador: autor === (await creador()) }),
     apagada: (sala) => apagadas.tiene(sala),
     olvidar: (sala, persona) => entorno.memoria.olvidar(sala, persona),
     pidio: (persona, cancion) => entorno.memoria.pidio(persona, cancion),

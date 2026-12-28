@@ -11,6 +11,10 @@ export const kate: Command = {
     .addSubcommand((s) => s.setName("olvidar").setDescription("Borra lo que Kate recuerda de ti"))
     .addSubcommand((s) => s.setName("saludos").setDescription("Que salude o no a quien entra al canal")
       .addBooleanOption((o) => o.setName("activos").setDescription("¿Saludar?").setRequired(true)))
+    .addSubcommand((s) => s.setName("feedback").setDescription("Califica lo último que dijo Kate")
+      .addStringOption((o) => o.setName("voto").setDescription("¿Qué tal estuvo?").setRequired(true)
+        .addChoices({ name: "👍 Buena", value: "buena" }, { name: "👎 Mala", value: "mala" }))
+      .addStringOption((o) => o.setName("nota").setDescription("Qué te gustó o qué cambiarías").setMaxLength(200)))
     .setContexts(0),
   async execute(interaction) {
     const responder = (content: string) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
@@ -21,6 +25,13 @@ export const kate: Command = {
     if (accion === "olvidar") {
       voz.olvidar(sala, interaction.user.id);
       return void (await responder("🧹 Listo: borré lo que recordaba de ti y la charla reciente del servidor."));
+    }
+
+    if (accion === "feedback") {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const voto = interaction.options.getString("voto", true) === "buena" ? 1 : -1;
+      const apuntada = await voz.calificar(sala, interaction.user.id, voto, interaction.options.getString("nota") ?? undefined);
+      return void (await interaction.editReply(apuntada ? "📝 Anotado, gracias." : "Kate no ha dicho nada hace poco."));
     }
 
     // Si está en un canal, solo quien esté con ella decide si escucha.

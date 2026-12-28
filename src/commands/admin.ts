@@ -16,6 +16,9 @@ export const admin: Command = {
       .addIntegerOption((o) => o.setName("numero").setDescription("El número que sale en /admin reglas").setRequired(true)))
     .addSubcommand((s) => alguien(s.setName("memoria").setDescription("Ver lo que Kate recuerda de alguien")))
     .addSubcommand((s) => alguien(s.setName("borrar-memoria").setDescription("Borrar lo que Kate recuerda de alguien")))
+    .addSubcommand((s) => s.setName("feedback").setDescription("Ver las calificaciones y lo que Kate aprendió"))
+    .addSubcommand((s) => s.setName("quitar-feedback").setDescription("Borrar una calificación")
+      .addIntegerOption((o) => o.setName("numero").setDescription("El número que sale en /admin feedback").setRequired(true)))
     .setContexts(0),
   async execute(interaction) {
     const responder = (content: string) =>
@@ -39,6 +42,19 @@ export const admin: Command = {
         return void (await responder(memoria.quitarRegla(interaction.options.getInteger("numero", true))
           ? "🗑️ Regla quitada."
           : "No hay ninguna regla con ese número."));
+      case "feedback": {
+        const corto = (t: string) => (t.length > 70 ? `${t.slice(0, 70)}…` : t);
+        const lista = memoria.valoraciones().map((v) =>
+          `**${v.id}.** ${v.voto > 0 ? "👍" : "👎"}${v.creador ? " (tuya)" : ""} ${corto(v.respuesta)}${v.nota ? ` — _${corto(v.nota)}_` : ""}`).join("\n");
+        const guia = memoria.guia();
+        return void (await responder(lista
+          ? `${guia ? `**Lo que aprendió**\n${guia}\n\n` : ""}**Calificaciones**\n${lista}`
+          : "Todavía no la han calificado."));
+      }
+      case "quitar-feedback":
+        return void (await responder(memoria.quitarValoracion(interaction.options.getInteger("numero", true))
+          ? "🗑️ Calificación quitada."
+          : "No hay ninguna calificación con ese número."));
       case "memoria": {
         const persona = interaction.options.getUser("persona", true);
         const seccion = (titulo: string, cosas: string[]) =>

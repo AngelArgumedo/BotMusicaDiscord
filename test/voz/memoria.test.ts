@@ -115,3 +115,25 @@ test("las reglas van tras la personalidad y al creador lo marca la cuenta, no el
   assert.ok(m.quitarRegla(m.reglas()[0]!.id));
   assert.equal(m.reglas().length, 0);
 });
+
+test("la opinión del creador cuenta sola; la de los amigos, cuando coinciden dos", async () => {
+  const m = await Memoria.abrir(await carpeta());
+  const opinar = (autor: string, creador = false) => m.calificar({ sala: "s", autor, creador, voto: 1 });
+  assert.ok(!opinar("1"), "sin nada dicho no hay qué calificar");
+  m.recordar("s", "Ana: hola", "Ey.", "1");
+  assert.ok(opinar("2"));
+  opinar("2");
+  assert.equal(m.valoracionesValidas().length, 0);
+  opinar("3");
+  assert.equal(m.valoracionesValidas().length, 1);
+  assert.ok(m.faltaGuia());
+  m.ponerGuia("- corto");
+  const sistema = conversacion({ cfg, memoria: m, persona: "Kate" }, { sala: "s", persona: "1", nombre: "Ana" }, "hola");
+  assert.match(sistema[1]!.content, /- corto/);
+  m.olvidar("s", "1");
+  assert.equal(m.guia(), "");
+  assert.equal(m.valoraciones().length, 0);
+  m.recordar("s", "Ana: hola", "Siempre.", "1");
+  opinar("9", true);
+  assert.equal(m.valoracionesValidas().length, 1);
+});

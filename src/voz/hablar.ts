@@ -11,6 +11,7 @@ import type { Logger } from "../log.js";
 import { PREFIJO, type Altavoz } from "./altavoz.js";
 import { duracionMp3, pcm48kEstereoAWav16kMono } from "./audio.js";
 import { cortarEnCierre, Despertador } from "./despertar.js";
+import { calificar } from "./estilo.js";
 import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasGustos, type Presente } from "./gustos.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
@@ -231,6 +232,12 @@ export class Hablar {
       if (orden === "olvidar") {
         this.entorno.memoria.olvidar(quien.sala, quien.persona);
         return "olvidado";
+      }
+      if (orden === "buena" || orden === "mala") {
+        const apuntada = calificar(this.entorno.cfg, this.entorno.memoria, {
+          sala: quien.sala, autor: quien.persona, creador: !!quien.creador, voto: orden === "buena" ? 1 : -1,
+        });
+        return !apuntada ? "nada_que_calificar" : orden === "buena" ? "anotado" : "tomo_nota";
       }
       const c = this.r.musica(quien);
       if (orden === "radio_si" || orden === "radio_no") {

@@ -209,6 +209,7 @@ test("órdenes directas: solo si la frase es exactamente eso", () => {
     ["Kate, siguiente canción.", "siguiente"], ["Kate, cállate", "callar"], ["Oye Kate, pausa la música porfa", "pausa"],
     ["Kate, súbele", "subir"], ["Kate, bájale a la música", "bajar"], ["Kate, continúa", "reanudar"],
     ["Kate, olvida lo que sabes de mí", "olvidar"], ["Kate, olvídame", "olvidar"], ["Kate, ¿olvidaste mi nombre?", null],
+    ["Kate, buena esa", "buena"], ["Kate, no me gustó esa", "mala"], ["Kate, así no", "mala"], ["Kate, pon una buena", null],
     ["Kate, pon modo radio", "radio_si"], ["Kate, quita la radio", "radio_no"], ["Kate, pon la radio de Fruko", null],
     ["Kate, pon la siguiente de Fruko", null], ["Kate, ¿por qué te callas?", null], ["Kate, quita la música", null],
   ] as const) assert.equal(ordenDirecta(texto), orden, texto);
