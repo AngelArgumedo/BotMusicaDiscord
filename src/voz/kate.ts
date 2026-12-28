@@ -32,6 +32,9 @@ export interface Voz {
   /** Alguien pidió una canción: cuenta para saber qué le gusta. */
   pidio(persona: string, cancion: string): void;
   saludos(sala: string, si: boolean): Promise<void>;
+  /** El dueño de la aplicación en Discord. */
+  esCreador(usuario: string): Promise<boolean>;
+  memoria: Memoria;
 }
 /** Lo que usan los comandos. Queda en null si la voz no está configurada. */
 export let voz: Voz | null = null;
@@ -59,6 +62,15 @@ export async function registrarVoz(client: Client): Promise<void> {
   // Apagada, la sala conserva a `hablar` (filtra los eventos de su voz) pero no tiene oído.
   const salas = new Map<string, { hablar: Hablar; oido: Oido | null }>();
   const manager = client.lavalink;
+
+  let creadorId: string | undefined;
+  const creador = async () => {
+    if (creadorId) return creadorId;
+    const dueno = (await client.application?.fetch().catch(() => null))?.owner;
+    // En una aplicación de equipo, el dueño es quien encabeza el equipo.
+    creadorId = dueno ? ("ownerId" in dueno ? (dueno.ownerId ?? undefined) : dueno.id) : undefined;
+    return creadorId;
+  };
 
   const pedir = async <T>(node: LavalinkNode, method: string, path: string, body?: unknown): Promise<T> => {
     const res = await fetch(`http://${node.options.host}:${node.options.port}${path}`, {
@@ -130,17 +142,21 @@ export async function registrarVoz(client: Client): Promise<void> {
         void (async () => {
           const miembro = await client.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
           if (miembro?.user.bot) return;
-          await hablar.frase({ sala: guildId, persona: userId, nombre: miembro?.displayName ?? "Alguien" }, pcm);
+          const dueno = await creador(); // si no se pudo saber, no se afirma ni que sí ni que no
+          const quien = { sala: guildId, persona: userId, nombre: miembro?.displayName ?? "Alguien", creador: dueno ? userId === dueno : undefined };
+          await hablar.frase(quien, pcm);
         })().catch((e) => log.error({ err: e }, "error al atender una frase"));
       },
       log,
     );
     salas.set(guildId, { hablar, oido });
 
-    avisar("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya. Recuerdo lo que me cuentan; `/kate olvidar` borra lo tuyo.");
+    avisar("🎙️ Estoy escuchando: llámenme «Kate, …». Para saber si me llaman, lo que se diga en el canal de voz se envía a xAI. `/stop` para que me vaya. Recuerdo lo que me cuentan y mi creador puede verlo; `/kate olvidar` borra lo tuyo.");
   };
 
   voz = {
+    memoria,
+    esCreador: async (usuario) => usuario === (await creador()),
     apagada: (sala) => apagadas.tiene(sala),
     olvidar: (sala, persona) => entorno.memoria.olvidar(sala, persona),
     pidio: (persona, cancion) => entorno.memoria.pidio(persona, cancion),

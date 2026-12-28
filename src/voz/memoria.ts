@@ -13,6 +13,7 @@ const TTL_TURNOS_MS = 24 * 3600_000; // el olvido es una característica
 const TTL_SIN_RESUMIR_MS = 7 * 24 * 3600_000; // si no logra resumirlos, tampoco se quedan para siempre
 const MAX_HECHOS_POR_PERSONA = 60;
 const MAX_PEDIDOS_POR_PERSONA = 100;
+const MAX_REGLAS = 30; // van todas en cada petición
 const UMBRAL_DUPLICADO = 0.7;
 const COPIAS = 7;
 
@@ -77,6 +78,7 @@ const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS pedidos (
     persona TEXT NOT NULL, titulo TEXT NOT NULL, veces INTEGER NOT NULL, ts INTEGER NOT NULL,
     PRIMARY KEY (persona, titulo));
+  CREATE TABLE IF NOT EXISTS reglas (id INTEGER PRIMARY KEY, texto TEXT NOT NULL, creado INTEGER NOT NULL);
 `;
 
 /** ¿Uno ya está contenido en el otro? "Es delantero" y "Ahora es delantero (ya no portero)". */
@@ -252,6 +254,31 @@ export class Memoria {
       "SELECT titulo, veces FROM pedidos WHERE persona = ? ORDER BY ts DESC LIMIT ?",
       persona, cuantos,
     ).map((p) => ({ ...p }));
+  }
+
+  /** Lo que el creador le ordena hacer siempre. */
+  reglas(): { id: number; texto: string }[] {
+    return this.filas<{ id: number; texto: string }>("SELECT id, texto FROM reglas ORDER BY id").map((r) => ({ ...r }));
+  }
+
+  /** false si no cabe otra o viene vacía. */
+  ensenar(texto: string, ts = Date.now()): boolean {
+    const limpio = texto.replace(/\s+/g, " ").trim().slice(0, 300);
+    if (!limpio || this.reglas().length >= MAX_REGLAS) return false;
+    this.correr("INSERT INTO reglas (texto, creado) VALUES (?, ?)", limpio, ts);
+    return true;
+  }
+
+  quitarRegla(id: number): boolean {
+    return this.correr("DELETE FROM reglas WHERE id = ?", id).changes > 0;
+  }
+
+  /** Los recuerdos del grupo en los que estuvo esa persona. */
+  episodiosDe(persona: string, cuantos = 5): string[] {
+    return this.filas<{ resumen: string }>(
+      "SELECT resumen FROM episodios WHERE id IN (SELECT episodio FROM episodio_personas WHERE persona = ?) ORDER BY creado DESC LIMIT ?",
+      persona, cuantos,
+    ).map((e) => e.resumen);
   }
 
   /** Borra la charla del servidor, lo aprendido de quien lo pide y los episodios en que estuvo. */

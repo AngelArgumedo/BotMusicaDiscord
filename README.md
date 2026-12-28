@@ -30,6 +30,8 @@ Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD
 
 **Hablar con Kate:** di «Kate» en la frase («la Kate» o «de Kate» cuentan como hablar *de* ella y no responde). Si justo después vas a hablar con un amigo sin hacer pausa, cierra con «cambio» («Kate, pon El Preso, cambio») y lo que siga se ignora.
 
+**Solo para el creador** (el dueño de la aplicación en Discord): `/admin enseñar` le deja una regla fija, `/admin reglas` y `/admin quitar-regla` las manejan, y `/admin memoria` y `/admin borrar-memoria` ven o borran lo que recuerda de alguien. Kate también lo reconoce por voz, por su cuenta y no por el apodo.
+
 **Volumen:** la música entra al 50 % (`/volume`, o «súbele» / «bájale») y NodeLink empareja el nivel de todas las canciones.
 
 **Música según quién está:** «Kate, pon algo que nos guste» o «una para Ana». Elige según lo que cada quien ha pedido (por voz o con `/play`) y lo que le ha contado. `/kate olvidar` también borra eso.

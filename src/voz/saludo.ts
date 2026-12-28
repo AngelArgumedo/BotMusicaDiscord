@@ -1,6 +1,6 @@
 // El saludo a quien entra al canal: a quién toca saludar y qué decirle.
 import { completar } from "./llm.js";
-import { nombreSeguro, type Entorno } from "./turno.js";
+import { nombreSeguro, reglas, type Entorno } from "./turno.js";
 import { limpiar } from "./texto.js";
 import { registro } from "../log.js";
 
@@ -38,6 +38,7 @@ export async function escribirSaludo(e: Entorno, llegados: Llegado[]): Promise<s
   });
   const texto = await completar(e.cfg, [
     { role: "system", content: e.persona },
+    ...reglas(e.memoria),
     ...(sabido.length
       ? [{
           role: "system" as const,

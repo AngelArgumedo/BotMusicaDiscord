@@ -103,3 +103,15 @@ test("le recuerda cómo empezaron sus últimas respuestas, justo antes de la pet
   assert.equal(aviso.role, "system");
   assert.match(aviso.content, /«Listo, ya puse la»/);
 });
+
+test("las reglas van tras la personalidad y al creador lo marca la cuenta, no el nombre", async () => {
+  const m = await Memoria.abrir(await carpeta());
+  assert.ok(m.ensenar("No digas «listo»"));
+  const pedir = (creador: boolean) =>
+    conversacion({ cfg, memoria: m, persona: "Kate" }, { sala: "s", persona: "1", nombre: "Angel", creador }, "hola").map((x) => x.content);
+  assert.match(pedir(false)[1]!, /No digas «listo»/);
+  assert.ok(!pedir(false).some((c) => c.includes("es tu creador (comprobado")));
+  assert.ok(pedir(true).some((c) => c.includes("es tu creador (comprobado")));
+  assert.ok(m.quitarRegla(m.reglas()[0]!.id));
+  assert.equal(m.reglas().length, 0);
+});
