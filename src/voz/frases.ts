@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { VozConfig } from "./config.js";
-import { hablar } from "./tts.js";
+import { hablar, PASOS_VOLUMEN } from "./tts.js";
 
 export const FRASES = {
   fallo: "Se me cruzaron los cables, repítemelo.",
@@ -31,7 +31,7 @@ export class Frases {
   async obtener(clave: Clave): Promise<Buffer | null> {
     const guardada = this.memoria.get(clave);
     if (guardada) return guardada;
-    const huella = createHash("sha1").update(this.cfg.fishVoice + FRASES[clave]).digest("hex").slice(0, 10);
+    const huella = createHash("sha1").update(this.cfg.fishVoice + FRASES[clave] + PASOS_VOLUMEN).digest("hex").slice(0, 10);
     const dir = join(this.cfg.dataDir, "frases");
     const archivo = join(dir, `${clave}-${huella}.mp3`);
     let mp3: Buffer | null = await readFile(archivo).catch(() => null);

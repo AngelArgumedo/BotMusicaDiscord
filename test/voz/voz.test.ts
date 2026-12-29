@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { pcm48kEstereoAWav16kMono } from "../../src/voz/audio.js";
+import { pcm48kEstereoAWav16kMono, subirMp3 } from "../../src/voz/audio.js";
 import { cargarVozConfig } from "../../src/voz/config.js";
 import { Despertador, nombraAKate } from "../../src/voz/despertar.js";
 import { interpretar } from "../../src/voz/extractor.js";
@@ -193,4 +193,15 @@ test("'cambio' cierra la petición y lo que sigue se ignora", async () => {
     ["yo cambio de arma. Kate, pausa", "yo cambio de arma. Kate, pausa"],
     ["Kate, ¿cuándo cambió eso?", "Kate, ¿cuándo cambió eso?"],
   ]) assert.equal(cortarEnCierre(dicho!), queda, dicho);
+});
+
+test("subirMp3 sube la ganancia de cada trama sin tocar nada más", () => {
+  // Trama MPEG-1 mono de 128 kbps: dos gránulos, con global_gain en los bits 71 y 130.
+  const trama = Buffer.alloc(417);
+  trama.set([0xff, 0xfb, 0x90, 0xc4]);
+  const salida = subirMp3(Buffer.from(trama), 3);
+  const bits = [...salida].map((b) => b.toString(2).padStart(8, "0")).join("");
+  assert.deepEqual([71, 130].map((i) => parseInt(bits.slice(i, i + 8), 2)), [3, 3]);
+  assert.deepEqual(subirMp3(salida, -3), trama);
+  assert.equal(subirMp3(Buffer.from("no es un mp3"), 3).toString(), "no es un mp3");
 });
