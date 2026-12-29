@@ -36,6 +36,8 @@ Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD
 
 **Volumen:** la música entra al 50 % (`/volume`, o «súbele» / «bájale») y NodeLink empareja el nivel de todas las canciones.
 
+**Por la letra:** «Kate, pon la que dice…» busca esa frase tal cual y dice qué encontró.
+
 **«¿Te acuerdas cuando…?»:** repasa todos los momentos guardados del grupo (y los datos de quienes están) antes de contestar, y si no está, lo dice.
 
 **Música según quién está:** «Kate, pon algo que nos guste» o «una para Ana». Elige según lo que cada quien ha pedido (por voz o con `/play`) y lo que le ha contado. `/kate olvidar` también borra eso.

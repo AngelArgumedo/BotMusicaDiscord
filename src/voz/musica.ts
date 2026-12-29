@@ -42,7 +42,8 @@ const definir = (name: string, description: string, properties: object = {}, req
 
 const DEFINICIONES: Herramienta[] = [
   definir("poner_musica", "Busca una canción. Si ya hay una puesta, la agrega a la cola; si no, suena enseguida.", {
-    consulta: { type: "string", description: "Título y artista, o lo que hayan pedido" },
+    consulta: { type: "string", description: "Título y artista, o lo que hayan pedido. Si la piden por un trozo de la letra («la que dice…»), pon SOLO ese trozo, palabra por palabra como lo dijeron: no adivines el título" },
+    por_letra: { type: "boolean", description: "true si consulta es un trozo de la letra" },
     ahora: { type: "boolean", description: "true solo si piden que suene ya, sin esperar turno" },
   }, ["consulta"]),
   definir("siguiente_cancion", "Pasa a la siguiente canción de la cola (siguiente, sáltala, otra)."),
@@ -87,17 +88,22 @@ export function herramientasMusica(
       const luego = (accion: () => Promise<void>, aviso: string) => (pendientes.push(accion), aviso);
       switch (nombre) {
         case "poner_musica": {
-          const consulta = String(args.consulta ?? "").trim();
+          let consulta = String(args.consulta ?? "").trim();
           if (!consulta) return "No se entendió qué canción.";
+          const porLetra = args.por_letra === true;
+          if (porLetra) consulta += " letra";
           try {
             const t = await control.buscar(consulta);
             const ahora = args.ahora === true;
             const aLaCola = !ahora && (porSonar || control.cola.sonando || control.cola.titulos().length > 0);
             porSonar = true;
             pidio(t.autor ? `${t.title} — ${t.autor}` : t.title);
-            return luego(() => (ahora ? control.cola.poner(t) : control.cola.agregar(t)), aLaCola
+            const aviso = aLaCola
               ? `Agregada a la cola: «${t.title}».`
-              : `Encontrada: «${t.title}». Empieza a sonar en cuanto termines de hablar.`);
+              : `Encontrada: «${t.title}». Empieza a sonar en cuanto termines de hablar.`;
+            return luego(() => (ahora ? control.cola.poner(t) : control.cola.agregar(t)), porLetra
+              ? `${aviso} La buscaste por un trozo de letra: di cuál encontraste, por si no es esa.`
+              : aviso);
           } catch (e) {
             return `No se pudo poner «${consulta}»: ${(e as Error).message}`;
           }

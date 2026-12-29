@@ -461,3 +461,13 @@ test("si la canción acaba a mitad de frase, sigue desde donde iba", async () =>
   const desde = Number(retomada?.split(" ").at(-1));
   assert.ok(desde > 0 && desde < 500, `${retomada}`);
 });
+
+test("por la letra busca la frase tal cual y avisa cuál encontró", async () => {
+  const buscadas: string[] = [];
+  const c = control([]);
+  const buscar = c.buscar;
+  c.buscar = async (q) => (buscadas.push(q), buscar(q));
+  const r = await herramientasMusica(c, [], () => {}).ejecutar("poner_musica", { consulta: "de la sierra morena", por_letra: true });
+  assert.deepEqual(buscadas, ["de la sierra morena letra"]);
+  assert.match(r, /di cuál encontraste/);
+});
