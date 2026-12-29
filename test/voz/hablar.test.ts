@@ -462,12 +462,15 @@ test("si la canción acaba a mitad de frase, sigue desde donde iba", async () =>
   assert.ok(desde > 0 && desde < 500, `${retomada}`);
 });
 
-test("por la letra busca la frase tal cual y avisa cuál encontró", async () => {
-  const buscadas: string[] = [];
+test("por la letra gana el candidato que de verdad tiene la frase", async () => {
   const c = control([]);
-  const buscar = c.buscar;
-  c.buscar = async (q) => (buscadas.push(q), buscar(q));
-  const r = await herramientasMusica(c, [], () => {}).ejecutar("poner_musica", { consulta: "de la sierra morena", por_letra: true });
-  assert.deepEqual(buscadas, ["de la sierra morena letra"]);
-  assert.match(r, /di cuál encontraste/);
+  const pista = (n: string) => ({ encoded: n, title: n });
+  const buscadas: string[] = [];
+  c.candidatas = async (q) => (buscadas.push(q), q.endsWith(" letra") ? [pista("otra"), pista("buena")] : []);
+  c.letra = async (p) => (p.encoded === "buena" ? "De la sierra morena,\ncielito lindo, vienen bajando" : "nada que ver con eso");
+  const caja = herramientasMusica(c, [], () => {});
+  const r = await caja.ejecutar("poner_musica", { consulta: "de la sierra morena vienen bajando", por_letra: true });
+  assert.deepEqual(buscadas, ["de la sierra morena vienen bajando letra"]);
+  assert.match(r, /«buena».*Comprobaste/);
+  assert.match(await caja.ejecutar("poner_musica", { consulta: "elefantes azules en bicicleta", por_letra: true }), /«otra».*No pudiste comprobar/);
 });

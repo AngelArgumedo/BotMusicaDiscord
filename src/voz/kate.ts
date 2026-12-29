@@ -127,6 +127,11 @@ export async function registrarVoz(client: Client): Promise<void> {
             agregar: (track) => agregarPedido(player, track, client.user!.id),
             radioActiva: () => radioActiva(guildId),
             ponerRadio: (si) => ponerRadio(player, guildId, si, client.user!.id),
+            letra: async (encoded) => {
+              const r = await pedir<{ data?: { lines?: { text?: string }[] } }>(
+                player.node as LavalinkNode, "GET", `/v4/loadlyrics?encodedTrack=${encodeURIComponent(encoded)}`);
+              return (r.data?.lines ?? []).map((l) => l.text ?? "").join(" ");
+            },
           }),
         participantes: () => enCanal(client.guilds.cache.get(guildId), player.voiceChannelId),
         presentes: () => presentes(client.guilds.cache.get(guildId), player.voiceChannelId),

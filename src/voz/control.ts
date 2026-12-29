@@ -10,6 +10,8 @@ export interface Extras {
   agregar(track: Track): Promise<void>;
   radioActiva(): boolean;
   ponerRadio(si: boolean): Promise<void>;
+  /** La letra de una pista, o "" si no hay. */
+  letra(encoded: string): Promise<string>;
 }
 
 export function controlDePlayer(
@@ -25,12 +27,20 @@ export function controlDePlayer(
   };
   const pista = (p: Pista) => encontradas.get(p.encoded)!;
 
-  return {
-    async buscar(consulta) {
-      const [t] = await buscarPistas(consulta);
-      if (!t?.encoded) throw new Error("sin resultados");
+  const candidatas = async (consulta: string): Promise<Pista[]> =>
+    (await buscarPistas(consulta)).flatMap((t) => {
+      if (!t.encoded) return [];
       encontradas.set(t.encoded, t);
-      return { encoded: t.encoded, title: t.info.title, autor: t.info.author };
+      return [{ encoded: t.encoded, title: t.info.title, autor: t.info.author }];
+    });
+
+  return {
+    candidatas,
+    letra: (p) => extras.letra(p.encoded),
+    async buscar(consulta) {
+      const [primera] = await candidatas(consulta);
+      if (!primera) throw new Error("sin resultados");
+      return primera;
     },
     cola: {
       get sonando() {
