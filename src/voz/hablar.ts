@@ -13,6 +13,7 @@ import { duracionMp3, pcm48kEstereoAWav16kMono } from "./audio.js";
 import { cortarEnCierre, Despertador } from "./despertar.js";
 import { calificar } from "./estilo.js";
 import { FRASES, type Clave, type Frases } from "./frases.js";
+import { herramientasGeneros } from "./generos.js";
 import { herramientasGustos, type Presente } from "./gustos.js";
 import { herramientasRecuerdos } from "./recuerdos.js";
 import { herramientasMusica, type ControlMusica } from "./musica.js";
@@ -273,6 +274,11 @@ export class Hablar {
       const herramientas = juntar(
         herramientasMusica(control, this.pendientes, (t) => this.r.avisar(t), (c) => memoria.pidio(quien.persona, c)),
         herramientasGustos({ cfg, memoria, sala: quien.sala, quien, control, pendientes: this.pendientes, presentes: () => this.r.presentes() }),
+        herramientasGeneros({
+          cfg, control, pendientes: this.pendientes,
+          pedidas: () => memoria.pedidos(quien.persona).map((p) => p.titulo),
+          pidio: (que) => memoria.pidio(quien.persona, que),
+        }),
         herramientasRecuerdos({ memoria, sala: quien.sala, quien, presentes: () => this.r.presentes() }),
         herramientasSorteo(() => this.r.participantes(), (t) => this.r.avisar(t)),
       );

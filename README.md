@@ -40,6 +40,8 @@ Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD
 
 **«¿Te acuerdas cuando…?»:** repasa todos los momentos guardados del grupo (y los datos de quienes están) antes de contestar, y si no está, lo dice.
 
+**Por género o ambiente:** «Kate, ponte una salsita», «unas de vallenato», «algo para la fiesta». Elige canciones conocidas (una si pides una; si no, cinco) sin repetir lo que ya sonó. Para una mezcla larga, pide «un mix de…».
+
 **Música según quién está:** «Kate, pon algo que nos guste» o «una para Ana». Elige según lo que cada quien ha pedido (por voz o con `/play`) y lo que le ha contado. `/kate olvidar` también borra eso.
 
 **Memoria** (SQLite en `VOZ_DATA_DIR/memoria.db`): guarda la charla reciente, lo que cada persona le cuenta y, cuando la charla se calma, un resumen de lo que pasó. Solo cuenta lo que se le dice a ella. Deja una copia diaria en `copias/` (7 días). `/kate olvidar` borra lo tuyo y los resúmenes en que estuviste.

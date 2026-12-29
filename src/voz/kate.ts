@@ -14,7 +14,7 @@ import { Oido } from "./oido.js";
 import { cargarPersona } from "./persona.js";
 import type { Entorno } from "./turno.js";
 import { registro } from "../log.js";
-import { agregarPedido, ponerRadio, radioActiva } from "../services/radio.js";
+import { agregarPedido, ponerRadio, radioActiva, sonadas } from "../services/radio.js";
 import { Salas } from "../utils/salas.js";
 import { enCanal, presentes } from "../utils/canal.js";
 import { Llegadas, type Llegado } from "./saludo.js";
@@ -105,9 +105,11 @@ export async function registrarVoz(client: Client): Promise<void> {
     const log = voces.child({ sala: guildId });
     if (apagadas.tiene(guildId)) return;
     const ruta = () => `/v4/sessions/${player.node.sessionId}/players/${guildId}`;
-    const buscar = (persona: string) => async (consulta: string) => {
+    const buscar = (persona: string) => async (consulta: string, soloMusica = false) => {
       const usuario = await client.users.fetch(persona);
-      const resultado = await pickProvider(consulta).resolve(player, consulta, usuario);
+      const resultado = soloMusica
+        ? await player.search({ query: consulta, source: "ytmsearch" }, usuario)
+        : await pickProvider(consulta).resolve(player, consulta, usuario);
       return resultado.loadType === "error" || resultado.loadType === "empty" ? [] : (resultado.tracks as Track[]);
     };
 
@@ -127,6 +129,7 @@ export async function registrarVoz(client: Client): Promise<void> {
             agregar: (track) => agregarPedido(player, track, client.user!.id),
             radioActiva: () => radioActiva(guildId),
             ponerRadio: (si) => ponerRadio(player, guildId, si, client.user!.id),
+            recientes: () => sonadas(player),
             letra: async (encoded) => {
               const r = await pedir<{ data?: { lines?: { text?: string }[] } }>(
                 player.node as LavalinkNode, "GET", `/v4/loadlyrics?encodedTrack=${encodeURIComponent(encoded)}`);

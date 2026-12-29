@@ -12,11 +12,12 @@ export interface Extras {
   ponerRadio(si: boolean): Promise<void>;
   /** La letra de una pista, o "" si no hay. */
   letra(encoded: string): Promise<string>;
+  recientes(): string[];
 }
 
 export function controlDePlayer(
   player: Player,
-  buscarPistas: (consulta: string) => Promise<Track[]>,
+  buscarPistas: (consulta: string, soloMusica?: boolean) => Promise<Track[]>,
   extras: Extras,
 ): ControlMusica {
   const encontradas = new Map<string, Track>();
@@ -27,16 +28,21 @@ export function controlDePlayer(
   };
   const pista = (p: Pista) => encontradas.get(p.encoded)!;
 
-  const candidatas = async (consulta: string): Promise<Pista[]> =>
-    (await buscarPistas(consulta)).flatMap((t) => {
+  const candidatas = async (consulta: string, soloMusica?: boolean): Promise<Pista[]> =>
+    (await buscarPistas(consulta, soloMusica)).flatMap((t) => {
       if (!t.encoded) return [];
       encontradas.set(t.encoded, t);
-      return [{ encoded: t.encoded, title: t.info.title, autor: t.info.author }];
+      return [{ encoded: t.encoded, title: t.info.title, autor: t.info.author, dura: t.info.isStream ? 0 : t.info.duration }];
     });
 
   return {
     candidatas,
+    parecidas: async (p) => {
+      const id = pista(p).info.identifier;
+      return await candidatas(`https://www.youtube.com/watch?v=${id}&list=RD${id}`);
+    },
     letra: (p) => extras.letra(p.encoded),
+    recientes: () => extras.recientes(),
     async buscar(consulta) {
       const [primera] = await candidatas(consulta);
       if (!primera) throw new Error("sin resultados");

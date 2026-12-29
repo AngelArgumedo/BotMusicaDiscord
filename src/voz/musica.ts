@@ -7,6 +7,7 @@ export interface Pista {
   encoded: string;
   title: string;
   autor?: string;
+  dura?: number; // ms
 }
 
 export interface Cola {
@@ -23,10 +24,14 @@ export interface Cola {
 
 export interface ControlMusica {
   buscar(consulta: string): Promise<Pista>;
-  /** Varios resultados, para escoger entre ellos. */
-  candidatas(consulta: string): Promise<Pista[]>;
+  /** Varios resultados, para escoger entre ellos. `soloMusica`: canciones de YouTube Music, sin videos. */
+  candidatas(consulta: string, soloMusica?: boolean): Promise<Pista[]>;
+  /** El Mix de YouTube a partir de una canción. */
+  parecidas(pista: Pista): Promise<Pista[]>;
   /** La letra en texto corrido, o "" si no hay. */
   letra(pista: Pista): Promise<string>;
+  /** Títulos de lo que ha sonado, lo último primero. */
+  recientes(): string[];
   cola: Cola;
   radio: { readonly activa: boolean; poner(si: boolean): Promise<void> };
   pausar(pausada: boolean): Promise<void>;
@@ -46,7 +51,7 @@ const definir = (name: string, description: string, properties: object = {}, req
 });
 
 const DEFINICIONES: Herramienta[] = [
-  definir("poner_musica", "Busca una canción. Si ya hay una puesta, la agrega a la cola; si no, suena enseguida.", {
+  definir("poner_musica", "Busca una canción concreta, o algo de un artista. Si solo dicen un género o ambiente, usa musica_de_genero. Si ya hay una puesta, la agrega a la cola; si no, suena enseguida.", {
     consulta: { type: "string", description: "Título y artista, o lo que hayan pedido. Si la piden por un trozo de la letra («la que dice…»), pon SOLO ese trozo, palabra por palabra como lo dijeron: no adivines el título" },
     por_letra: { type: "boolean", description: "true si consulta es un trozo de la letra" },
     titulo_probable: { type: "string", description: "Solo con por_letra: título y artista que crees que es, si la reconoces" },

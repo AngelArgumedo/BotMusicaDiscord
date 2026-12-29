@@ -5,6 +5,7 @@
 import type { Player, Track } from "lavalink-client";
 import { registro } from "../log.js";
 import { Salas } from "../utils/salas.js";
+import { mismoTitulo, titulo } from "../utils/titulo.js";
 
 const POR_TANDA = 3;
 const MAX_DURACION_MS = 8 * 60_000; // lo más largo suelen ser recopilaciones
@@ -37,23 +38,12 @@ export async function agregarPedido(player: Player, pedido: Track | Track[], bot
   else await player.queue.add(pedido, primera);
 }
 
-/** El título sin adornos, para reconocer la misma canción subida otra vez. */
-export const titulo = (t: string) =>
-  t
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
-    .replace(/\b(official|oficial|video|audio|lyrics?|letra|remaster(ed|izado)?|hd|4k|visualizer)\b/g, " ")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+export { titulo };
 
 export interface Sonada {
   id: string;
   titulo: string;
 }
-
-const misma = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 8 && (a.includes(b) || b.includes(a)));
 
 export function elegir(candidatas: Track[], sonadas: Sonada[], cuantas = POR_TANDA): Track[] {
   const vistas = [...sonadas];
@@ -63,7 +53,7 @@ export function elegir(candidatas: Track[], sonadas: Sonada[], cuantas = POR_TAN
     const { identifier: id, duration, isStream } = t.info;
     if (isStream || (duration ?? 0) > MAX_DURACION_MS || (duration ?? 0) < MIN_DURACION_MS) continue;
     const nombre = titulo(t.info.title);
-    if (!nombre || vistas.some((v) => v.id === id || misma(v.titulo, nombre))) continue;
+    if (!nombre || vistas.some((v) => v.id === id || mismoTitulo(v.titulo, nombre))) continue;
     vistas.push({ id: id ?? "", titulo: nombre });
     elegidas.push(t);
   }
@@ -76,6 +66,10 @@ export function anotar(player: Player, track: Track, botId: string): void {
   player.setData("radio_sonadas", [...sonadas, { id: track.info.identifier ?? "", titulo: titulo(track.info.title) }].slice(-MEMORIA));
   if (!esDeRadio(track, botId)) player.setData("radio_semilla", track);
 }
+
+/** Los títulos de lo que ha sonado, lo último primero. */
+export const sonadas = (player: Player): string[] =>
+  (player.getData<Sonada[]>("radio_sonadas") ?? []).map((s) => s.titulo).reverse();
 
 /** Agrega la siguiente tanda. Es la función de autoplay de lavalink-client. */
 export async function seguirConRadio(player: Player, ultima: Track | null, bot: { id: string }): Promise<void> {
