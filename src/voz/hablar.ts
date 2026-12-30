@@ -186,7 +186,7 @@ export class Hablar {
       texto = await transcribir(this.entorno.cfg, wav);
       this.fallosStt = 0;
     } catch (err) {
-      this.r.log.error({ err }, "no pude transcribir");
+      this.r.log.error({ err, audioS: Math.round(segundos * 10) / 10, sttMs: Date.now() - inicioStt }, "no pude transcribir");
       // Si no puede oír, que se sepa: si no, parece que ignora a todos.
       if (++this.fallosStt >= 2 && Date.now() - this.avisadoSordera > AVISO_CADA_MS) {
         this.avisadoSordera = Date.now();
