@@ -37,10 +37,6 @@ export function controlDePlayer(
 
   return {
     candidatas,
-    parecidas: async (p) => {
-      const id = pista(p).info.identifier;
-      return await candidatas(`https://www.youtube.com/watch?v=${id}&list=RD${id}`);
-    },
     letra: (p) => extras.letra(p.encoded),
     recientes: () => extras.recientes(),
     async buscar(consulta) {

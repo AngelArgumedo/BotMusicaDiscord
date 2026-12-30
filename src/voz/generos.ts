@@ -1,6 +1,6 @@
 // "Ponte una salsita": canciones concretas y conocidas de un género o ambiente.
 // Buscar solo «salsa» en YouTube devuelve mezclas de horas, y el modelo se inventa
-// títulos: él propone, YouTube Music confirma y el Mix de YouTube completa.
+// títulos: él propone y YouTube Music confirma que la canción sea de ese artista.
 import type { VozConfig } from "./config.js";
 import { completar, type Herramienta } from "./llm.js";
 import type { ControlMusica, Herramientas, Pista } from "./musica.js";
@@ -10,11 +10,10 @@ import { mismoTitulo, titulo } from "../utils/titulo.js";
 const POR_DEFECTO = 5;
 const MEZCLA = /\b(mix|mezcla|remezcla|popurri)\b/i;
 const MAXIMO = 10;
-const PROPUESTAS = 12; // se sortea entre ellas: así no empieza siempre igual
-const MAX_SEMILLAS = 3;
-const DEL_MIX = 15; // más abajo se aleja del género
+const PROPUESTAS = 12; // se sortea entre ellas: así no pone siempre las mismas
+const MAX_BUSQUEDAS = 8;
 const BUSQUEDA_MS = 5_000;
-const PLAZO_MS = 8_000; // pasado esto no se prueba otra semilla: Kate está callada mientras tanto
+const PLAZO_MS = 8_000; // pasado esto no se busca más: Kate está callada mientras tanto
 const MIN_MS = 60_000;
 const MAX_MS = 10 * 60_000; // lo más largo suelen ser mezclas
 const PREFIJO = "algo de ";
@@ -134,18 +133,14 @@ export function herramientasGeneros(g: Generos): Herramientas {
             { role: "user", content: `Pidieron: ${genero}\nDi ${PROPUESTAS}.` },
           ], 500, 0.8);
           const propuestas = barajar(interpretarPropuestas(crudo));
-          // Pocas búsquedas y de una en una: con muchas seguidas YouTube bloquea al servidor.
-          for (const { cancion, artista } of propuestas.slice(0, MAX_SEMILLAS)) {
-            if (elegidas.length >= cuantas || Date.now() - inicio > PLAZO_MS) break;
-            if (!escoger(await buscar(`${cancion} ${artista}`), artista)) continue;
-            if (elegidas.length >= cuantas) break;
-            // Una canción comprobada del género, y el Mix de YouTube pone las demás.
-            const mix = await conTope(g.control.parecidas(elegidas.at(-1)!));
-            const tope = Math.max(1, Math.ceil(cuantas / 3)); // que no salgan todas del mismo artista
-            for (const p of barajar(mix.slice(0, DEL_MIX))) {
-              if (elegidas.length >= cuantas) break;
-              if (elegidas.filter((x) => mismoArtista(x.autor ?? "", p.autor ?? "")).length < tope) escoger([p]);
-            }
+          // Pocas búsquedas y de dos en dos: con muchas seguidas YouTube bloquea al servidor.
+          const porArtista = Math.ceil(cuantas / 5);
+          for (let i = 0; i < MAX_BUSQUEDAS && i < propuestas.length && elegidas.length < cuantas && Date.now() - inicio < PLAZO_MS;) {
+            const tanda = propuestas.slice(i, (i += Math.min(2, cuantas - elegidas.length)));
+            const halladas = await Promise.all(tanda.map((p) => buscar(`${p.cancion} ${p.artista}`)));
+            tanda.forEach((p, k) => {
+              for (let v = 0; v < porArtista && elegidas.length < cuantas && escoger(halladas[k]!, p.artista); v++);
+            });
           }
         } catch (err) {
           registro("voz").warn({ err }, "no pude elegir canciones del género");

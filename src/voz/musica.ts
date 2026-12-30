@@ -26,8 +26,6 @@ export interface ControlMusica {
   buscar(consulta: string): Promise<Pista>;
   /** Varios resultados, para escoger entre ellos. `soloMusica`: canciones de YouTube Music, sin videos. */
   candidatas(consulta: string, soloMusica?: boolean): Promise<Pista[]>;
-  /** El Mix de YouTube a partir de una canción. */
-  parecidas(pista: Pista): Promise<Pista[]>;
   /** La letra en texto corrido, o "" si no hay. */
   letra(pista: Pista): Promise<string>;
   /** Títulos de lo que ha sonado, lo último primero. */

@@ -10,7 +10,7 @@ afterEach(() => void (globalThis.fetch = fetchReal));
 
 const pista = (title: string, min = 4): Pista => ({ encoded: title, title, autor: "Artista", dura: min * 60_000 });
 
-function montar(propuestas: string[] | null, resultados: Record<string, Pista[]> = {}, mix: Pista[] = [], recientes: string[] = [], pedidas: string[] = []) {
+function montar(propuestas: string[] | null, resultados: Record<string, Pista[]> = {}, recientes: string[] = [], pedidas: string[] = []) {
   globalThis.fetch = (async () =>
     propuestas
       ? Response.json({ choices: [{ message: { content: JSON.stringify(propuestas.map((cancion) => ({ artista: "Artista", cancion }))) } }] })
@@ -25,7 +25,6 @@ function montar(propuestas: string[] | null, resultados: Record<string, Pista[]>
       const q = c.replace(/ Artista$/, "");
       return resultados[q] ?? [pista(q)];
     },
-    parecidas: async () => (consultas.push("mix"), mix),
     buscar: async (c: string) => pista(c, 95),
     recientes: () => recientes,
     cola: {
@@ -46,34 +45,43 @@ function montar(propuestas: string[] | null, resultados: Record<string, Pista[]>
 
 const de = (autor: string, title: string, min?: number): Pista => ({ ...pista(title, min), autor });
 
-test("una canción es una búsqueda; varias, una búsqueda y el Mix", async () => {
-  const una = montar(["Uno", "Dos"]);
+test("una si piden una, cinco si no dicen cuántas, con una búsqueda por canción", async () => {
+  const temas = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete"];
+  const una = montar(temas);
   await una.pedir({ cuantas: 1 });
   assert.equal(una.pasos.length, 1);
   assert.equal(una.consultas.length, 1);
   assert.deepEqual(una.gustos, ["algo de salsa"]);
-  const varias = montar(["Uno", "Dos"], {}, ["A", "B", "C", "D", "E", "F"].map((x) => de(x, `Tema ${x}`)));
+  const varias = montar(temas);
   await varias.pedir({});
   assert.equal(new Set(varias.pasos).size, 5);
-  assert.equal(varias.consultas.length, 2);
+  assert.equal(varias.consultas.length, 5);
 });
 
-test("del Mix salta mezclas, karaokes, lo ya sonado o pedido y a los artistas repetidos", async () => {
-  const m = montar(["Semilla"], {}, [
-    de("A", "Salsa Mix 2020"), de("B", "Cien canciones de salsa", 95), de("C", "Canción C (Karaoke)"), de("D", "La Rebelión (Video Oficial)"),
-    de("E", "El Preso [Letra]"), de("F", "Buena"), de("G", "Repetida uno"), de("G", "Repetida dos"), de("G", "Repetida tres"),
-  ], ["la rebelion"], ["El Preso — Fruko"]);
+test("salta mezclas, karaokes y lo que ya sonó o pidieron", async () => {
+  const m = montar(["A", "B", "C", "D"], {
+    A: [pista("Salsa Mix 2020"), pista("Cien canciones de salsa", 95), pista("Buena")],
+    B: [pista("Canción B (Karaoke)")],
+    C: [pista("La Rebelión (Video Oficial)")],
+    D: [pista("El Preso [Letra]")],
+  }, ["la rebelion"], ["El Preso — Fruko"]);
   await m.pedir({});
-  assert.equal(m.pasos[0], "Semilla");
-  assert.ok(m.pasos.includes("Buena"));
-  assert.equal(m.pasos.filter((p) => p.startsWith("Repetida")).length, 2);
-  assert.equal(m.pasos.length, 4);
+  assert.deepEqual(m.pasos, ["Buena"]);
 });
 
-test("no busca sin fin: como mucho tres semillas y el género", async () => {
-  const m = montar(["a", "b", "c", "d", "e"], { a: [], b: [], c: [], d: [], e: [], salsa: [] });
+test("diez canciones salen de cinco búsquedas, dos por artista", async () => {
+  const temas = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis"];
+  const m = montar(temas, Object.fromEntries(temas.map((t) => [t, [pista(`Primera ${t}`), pista(`Segunda ${t}`), pista(`Tercera ${t}`)]])));
+  await m.pedir({ cuantas: 10 });
+  assert.equal(m.pasos.length, 10);
+  assert.ok(m.consultas.length <= 6);
+});
+
+test("no busca sin fin: como mucho ocho y el género", async () => {
+  const temas = [..."abcdefghijkl"];
+  const m = montar(temas, { ...Object.fromEntries(temas.map((t) => [t, []])), salsa: [] });
   assert.match(await m.pedir({}), /No se encontraron/);
-  assert.equal(m.consultas.length, 4);
+  assert.equal(m.consultas.length, 9);
   assert.deepEqual(m.gustos, []);
 });
 
