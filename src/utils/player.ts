@@ -49,7 +49,7 @@ export async function obtenerPlayer(interaction: ChatInputCommandInteraction): P
       voiceChannelId: channelId,
       textChannelId: interaction.channelId,
       selfDeaf: !escucha(interaction.guildId!), // ensordecido, Discord no le envía audio de nadie
-      volume: 50, // de fondo, para poder hablar encima; se cambia con /volume o pidiéndoselo a Kate
+      volume: 20, // de fondo, para poder hablar encima; se cambia con /volume o pidiéndoselo a Kate
     })
   );
 }

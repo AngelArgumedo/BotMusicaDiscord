@@ -78,6 +78,8 @@ export const avisoPausa = (cola: Cola) =>
  * Las acciones no se aplican al momento sino que se apuntan en `pendientes`,
  * para ejecutarlas cuando Kate termine de hablar: así su voz no pisa la canción.
  */
+/** Lo que cambia «súbele» o «bájale». La música entra a 20: con pasos más grandes, bajarla sería apagarla. */
+export const PASO_VOLUMEN = 10;
 const EN_LISTA = 20; // más no cabe bien en un mensaje; el resto se ve con /queue
 
 export function escribirCola(actual: string | undefined, titulos: string[]): string {
@@ -148,7 +150,7 @@ export function herramientasMusica(
         case "volumen_musica": {
           const actual = control.volumen();
           const pedido = Number.isFinite(Number(args.nivel)) && args.nivel != null ? Number(args.nivel)
-            : actual + (args.cambio === "bajar" ? -20 : 20);
+            : actual + (args.cambio === "bajar" ? -PASO_VOLUMEN : PASO_VOLUMEN);
           const nivel = Math.min(150, Math.max(0, Math.round(pedido)));
           return luego(() => control.ponerVolumen(nivel), `Volumen en ${nivel}.`);
         }

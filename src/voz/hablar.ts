@@ -16,7 +16,7 @@ import { FRASES, type Clave, type Frases } from "./frases.js";
 import { herramientasGeneros } from "./generos.js";
 import { herramientasGustos, type Presente } from "./gustos.js";
 import { herramientasRecuerdos } from "./recuerdos.js";
-import { herramientasMusica, type ControlMusica } from "./musica.js";
+import { herramientasMusica, PASO_VOLUMEN, type ControlMusica } from "./musica.js";
 import { ordenDirecta, type Orden } from "./ordenes.js";
 import { herramientasSorteo, juntar } from "./sorteos.js";
 import { entrada, escribirSaludo, type Llegado } from "./saludo.js";
@@ -265,7 +265,7 @@ export class Hablar {
       } else if (orden === "pausa" || orden === "reanudar") {
         await c.pausar(orden === "pausa");
       } else {
-        await c.ponerVolumen(Math.min(150, Math.max(0, c.volumen() + (orden === "subir" ? 20 : -20))));
+        await c.ponerVolumen(Math.min(150, Math.max(0, c.volumen() + (orden === "subir" ? PASO_VOLUMEN : -PASO_VOLUMEN))));
       }
       return null;
     } catch (err) {
