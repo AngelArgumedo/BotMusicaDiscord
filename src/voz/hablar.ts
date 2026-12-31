@@ -202,8 +202,18 @@ export class Hablar {
     this.r.log.debug({ persona: quien.persona, texto }, "lo que dijeron");
     texto = cortarEnCierre(texto);
 
-    const orden = ordenDirecta(texto);
-    if (orden === "callar") return await this.interrumpir();
+    let orden = ordenDirecta(texto);
+    if (orden) this.r.log.info({ persona: quien.persona, orden, hablando: this.ocupado }, "orden directa");
+    if (this.ocupado && (orden === "callar" || orden === "parar" || orden === "detener")) {
+      if (orden === "detener") this.pendientes.push(async () => void (await this.ordenar(quien, "detener")));
+      return await this.interrumpir();
+    }
+    if (orden === "callar") {
+      // Ya estaba callada: lo que molesta es la música.
+      if (this.estado() !== "sonando") return;
+      orden = "pausa";
+    }
+    if (orden === "parar") orden = "detener";
     if (this.ocupado) {
       // Las órdenes se aplican al terminar; lo demás espera turno (solo lo último).
       if (orden) this.pendientes.push(async () => void (await this.ordenar(quien, orden)));
@@ -229,7 +239,7 @@ export class Hablar {
   }
 
   /** Hace la orden. Si no se puede, devuelve la frase que lo explica. */
-  private async ordenar(quien: Quien, orden: Exclude<Orden, "callar">): Promise<Clave | null> {
+  private async ordenar(quien: Quien, orden: Exclude<Orden, "callar" | "parar">): Promise<Clave | null> {
     try {
       if (orden === "olvidar") {
         this.entorno.memoria.olvidar(quien.sala, quien.persona);
@@ -250,6 +260,8 @@ export class Hablar {
       if (orden === "siguiente") {
         if (!c.cola.titulos().length && !c.radio.activa) return "sin_siguiente";
         await c.cola.siguiente();
+      } else if (orden === "detener") {
+        await c.cola.detener();
       } else if (orden === "pausa" || orden === "reanudar") {
         await c.pausar(orden === "pausa");
       } else {
@@ -262,7 +274,7 @@ export class Hablar {
     }
   }
 
-  private async atender(quien: Quien, texto: string, orden: Exclude<Orden, "callar"> | null): Promise<void> {
+  private async atender(quien: Quien, texto: string, orden: Exclude<Orden, "callar" | "parar"> | null): Promise<void> {
     await this.conLaPalabra(async ({ signal, decir, decirFija, sinVoz }) => {
       if (orden) {
         const problema = await this.ordenar(quien, orden);

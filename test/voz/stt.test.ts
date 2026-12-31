@@ -56,3 +56,14 @@ test("si nada contesta, se rinde a los ocho segundos", async () => {
   await assert.rejects(transcribir(cfg, wav), /no respondió a tiempo/).finally(() => clearTimeout(vivo));
   assert.ok(Date.now() - t0 < 9_000);
 });
+
+test("un error de xAI se reintenta enseguida; dos seguidos ya no", async () => {
+  const v = simular({ ms: 5, status: 503 }, { ms: 5, texto: "Kate, hola" });
+  const t0 = Date.now();
+  assert.equal(await transcribir(cfg, wav), "Kate, hola");
+  assert.ok(Date.now() - t0 < 1_000);
+  assert.equal(v.peticiones, 2);
+  const w = simular({ ms: 5, status: 503 }, { ms: 5, status: 503 });
+  await assert.rejects(transcribir(cfg, wav), /error interno/);
+  assert.equal(w.peticiones, 2);
+});

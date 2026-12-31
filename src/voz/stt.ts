@@ -35,7 +35,7 @@ async function pedirTexto(cfg: VozConfig, wav: Buffer, timeoutMs: number, signal
   })) as Transcripcion;
 }
 
-/** Si la primera petición tarda, manda otra igual y se queda con la que llegue antes. */
+/** Si la primera petición tarda o xAI falla por su lado, manda otra igual y se queda con la que llegue antes. */
 async function conSegundoIntento(cfg: VozConfig, wav: Buffer, signal?: AbortSignal): Promise<Transcripcion> {
   const sobrante = new AbortController(); // corta la que pierda
   const corte = signal ? AbortSignal.any([signal, sobrante.signal]) : sobrante.signal;
@@ -43,7 +43,12 @@ async function conSegundoIntento(cfg: VozConfig, wav: Buffer, signal?: AbortSign
   try {
     const primera = pedirTexto(cfg, wav, PLAZO_MS, corte);
     const lenta = Symbol();
-    const antes = await Promise.race([primera, new Promise<typeof lenta>((r) => (reloj = setTimeout(r, SEGUNDO_INTENTO_MS, lenta)))]);
+    const averia = primera.catch((e) => {
+      // Un 5xx es cosa de xAI y suele pasar enseguida; una clave mala o el límite no se arreglan repitiendo.
+      if (!signal?.aborted && e instanceof ServicioError && e.status >= 500) return lenta;
+      throw e;
+    });
+    const antes = await Promise.race([averia, new Promise<typeof lenta>((r) => (reloj = setTimeout(r, SEGUNDO_INTENTO_MS, lenta)))]);
     if (antes !== lenta) return antes as Transcripcion;
     const segunda = pedirTexto(cfg, wav, PLAZO_MS - SEGUNDO_INTENTO_MS, corte);
     const [datos, cual] = await Promise.any([
@@ -52,7 +57,7 @@ async function conSegundoIntento(cfg: VozConfig, wav: Buffer, signal?: AbortSign
     ]).catch((e: AggregateError) => {
       throw e.errors[0];
     });
-    registro("voz").info({ gano: cual }, "transcripción lenta, hice un segundo intento");
+    registro("voz").info({ gano: cual }, "hice un segundo intento de transcripción");
     return datos;
   } finally {
     clearTimeout(reloj);

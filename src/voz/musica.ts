@@ -13,6 +13,7 @@ export interface Pista {
 export interface Cola {
   /** ¿Hay una canción puesta (sonando o en pausa)? */
   readonly sonando: boolean;
+  readonly pausada?: boolean;
   /** El título de esa canción. */
   actual(): string | undefined;
   titulos(): string[];
@@ -69,6 +70,10 @@ const DEFINICIONES: Herramienta[] = [
   }),
 ];
 
+/** Lo que se pide con la música en pausa no suena solo: hay que decirlo. */
+export const avisoPausa = (cola: Cola) =>
+  cola.pausada ? " Ojo: la música está en pausa y nada sonará hasta que digan «Kate, sigue». Díselo." : "";
+
 /**
  * Las acciones no se aplican al momento sino que se apuntan en `pendientes`,
  * para ejecutarlas cuando Kate termine de hablar: así su voz no pisa la canción.
@@ -110,7 +115,7 @@ export function herramientasMusica(
             porSonar = true;
             pidio(t.autor ? `${t.title} — ${t.autor}` : t.title);
             const aviso = aLaCola
-              ? `Agregada a la cola: «${t.title}».`
+              ? `Agregada a la cola: «${t.title}».${avisoPausa(control.cola)}`
               : `Encontrada: «${t.title}». Empieza a sonar en cuanto termines de hablar.`;
             return luego(() => (ahora ? control.cola.poner(t) : control.cola.agregar(t)), porLetra
               ? `${aviso} ${hallazgo?.comprobada

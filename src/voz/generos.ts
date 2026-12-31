@@ -3,7 +3,7 @@
 // títulos: él propone y YouTube Music confirma que la canción sea de ese artista.
 import type { VozConfig } from "./config.js";
 import { completar, type Herramienta } from "./llm.js";
-import type { ControlMusica, Herramientas, Pista } from "./musica.js";
+import { avisoPausa, type ControlMusica, type Herramientas, type Pista } from "./musica.js";
 import { registro } from "../log.js";
 import { mismoTitulo, titulo } from "../utils/titulo.js";
 
@@ -158,7 +158,7 @@ export function herramientasGeneros(g: Generos): Herramientas {
       elegidas.forEach((p, i) => g.pendientes.push(() => (ahora && i === 0 ? cola.poner(p) : cola.agregar(p))));
       const lista = elegidas.map((p) => `«${p.title}»`).join(", ");
       const espera = !ahora && (cola.sonando || cola.titulos().length > 0);
-      return `${espera ? "Agregadas a la cola" : "Empiezan a sonar en cuanto termines de hablar"}: ${lista}. Cuéntalo en una frase corta${elegidas.length > 1 ? ", sin leer todos los títulos" : ""}.`;
+      return `${espera ? "Agregadas a la cola" : "Empiezan a sonar en cuanto termines de hablar"}: ${lista}. Cuéntalo en una frase corta${elegidas.length > 1 ? ", sin leer todos los títulos" : ""}.${espera ? avisoPausa(cola) : ""}`;
     },
   };
 }

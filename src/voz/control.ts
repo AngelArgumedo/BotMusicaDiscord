@@ -48,6 +48,9 @@ export function controlDePlayer(
       get sonando() {
         return !!player.queue.current;
       },
+      get pausada() {
+        return !!player.queue.current && player.paused;
+      },
       actual: () => player.queue.current?.info.title,
       titulos: () => player.queue.tracks.map((t) => t.info.title),
       async poner(p) {

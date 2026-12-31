@@ -40,6 +40,8 @@ Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD
 
 **«¿Te acuerdas cuando…?»:** repasa todos los momentos guardados del grupo (y los datos de quienes están) antes de contestar, y si no está, lo dice.
 
+**Parar:** «Kate, para», «detente» o «quita la música» la detienen al momento y vacían la cola. «Kate, cállate» la calla a ella si está hablando y, si no, pausa la música («Kate, sigue» la devuelve).
+
 **Por género o ambiente:** «Kate, ponte una salsita», «unas de vallenato», «algo para la fiesta». Elige canciones conocidas (una si pides una; si no, cinco) sin repetir lo que ya sonó. Para una mezcla larga, pide «un mix de…».
 
 **Música según quién está:** «Kate, pon algo que nos guste» o «una para Ana». Elige según lo que cada quien ha pedido (por voz o con `/play`) y lo que le ha contado. `/kate olvidar` también borra eso.

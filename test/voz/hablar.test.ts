@@ -211,7 +211,9 @@ test("órdenes directas: solo si la frase es exactamente eso", () => {
     ["Kate, olvida lo que sabes de mí", "olvidar"], ["Kate, olvídame", "olvidar"], ["Kate, ¿olvidaste mi nombre?", null],
     ["Kate, buena esa", "buena"], ["Kate, no me gustó esa", "mala"], ["Kate, así no", "mala"], ["Kate, pon una buena", null],
     ["Kate, pon modo radio", "radio_si"], ["Kate, quita la radio", "radio_no"], ["Kate, pon la radio de Fruko", null],
-    ["Kate, pon la siguiente de Fruko", null], ["Kate, ¿por qué te callas?", null], ["Kate, quita la música", null],
+    ["Kate, pon la siguiente de Fruko", null], ["Kate, ¿por qué te callas?", null], ["Kate, quita la música", "detener"],
+    ["Kate, para la música.", "detener"], ["Kate, detén la canción", "detener"], ["Kate, ya para", "parar"], ["Kate, detente", "parar"], ["Kate, stop", "parar"],
+    ["Kate, para mí pon salsa", null], ["Kate, una para Ana", null], ["Kate, quita esa canción", null],
   ] as const) assert.equal(ordenDirecta(texto), orden, texto);
 });
 
@@ -473,4 +475,55 @@ test("por la letra gana el candidato que de verdad tiene la frase", async () => 
   assert.deepEqual(buscadas, ["de la sierra morena vienen bajando letra"]);
   assert.match(r, /«buena».*Comprobaste/);
   assert.match(await caja.ejecutar("poner_musica", { consulta: "elefantes azules en bicicleta", por_letra: true }), /«otra».*No pudiste comprobar/);
+});
+
+test("callada: «cállate» pausa la música y «para» la detiene; hablando: «cállate» solo la calla a ella", async () => {
+  const pasos: string[] = [];
+  let dicho = "";
+  let sonando = true;
+  globalThis.fetch = (async (url: string) => {
+    if (String(url).endsWith("/stt")) return Response.json({ text: dicho, duration: 1, language: "es" });
+    if (String(url).includes("fish.audio")) return new Response("mp3");
+    return sse([{ content: "Vale." }]);
+  }) as typeof fetch;
+  const base = control(pasos, [], true);
+  const mando = {
+    ...base,
+    pausar: async (si: boolean) => void (pasos.push(`pausar ${si}`), (sonando = !si)),
+    cola: { ...base.cola, sonando: true, detener: async () => void pasos.push("detener") },
+  } as unknown as ControlMusica;
+  const hablar = new Hablar({
+    participantes: async () => [], presentes: async () => [], musica: () => mando, ruta: () => "/player", log: mudo, avisar: () => {},
+    estado: () => (sonando ? "sonando" : "pausada"), volumen: () => 80,
+    api: async <T>(method: string, path: string) => {
+      if (path.startsWith("/v4/loadtracks")) return { loadType: "track", data: { encoded: "voz" } } as T;
+      return (method === "POST" ? { id: "capa" } : {}) as T;
+    },
+  }, altavoz, entorno, frases);
+  const di = (t: string) => ((dicho = t), hablar.frase(ana("parar"), pcm));
+
+  await di("Kate, cállate");
+  assert.deepEqual(pasos, ["pausar true"]);
+  await di("Kate, silencio"); // ya estaba en pausa
+  assert.deepEqual(pasos, ["pausar true"]);
+  sonando = true;
+  await di("Kate, para");
+  await di("Kate, para la música");
+  assert.deepEqual(pasos, ["pausar true", "detener", "detener"]);
+
+  for (const [orden, extra] of [["Kate, cállate", []], ["Kate, para", []], ["Kate, para la música", ["detener"]]] as const) {
+    pasos.length = 0;
+    const hablando = di("Kate, cuéntame algo");
+    await new Promise((r) => setTimeout(r, 100));
+    await di(orden);
+    await hablando;
+    assert.deepEqual(pasos, extra, orden);
+  }
+});
+
+test("si la música está en pausa, avisa que lo pedido no sonará todavía", async () => {
+  const base = control([], [], true);
+  const pausado = { ...base, cola: { ...base.cola, sonando: true, pausada: true } } as ControlMusica;
+  assert.match(await herramientasMusica(pausado, [], () => {}).ejecutar("poner_musica", { consulta: "x" }), /en pausa/);
+  assert.doesNotMatch(await herramientasMusica(base, [], () => {}).ejecutar("poner_musica", { consulta: "x" }), /en pausa/);
 });
