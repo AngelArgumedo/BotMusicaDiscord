@@ -23,6 +23,7 @@ export interface Cola {
   detener(): Promise<void>;
 }
 
+/** Lo que Kate puede hacer con la música. El de verdad está en control.ts; las pruebas usan uno falso. */
 export interface ControlMusica {
   buscar(consulta: string): Promise<Pista>;
   /** Varios resultados, para escoger entre ellos. `soloMusica`: canciones de YouTube Music, sin videos. */
@@ -38,6 +39,7 @@ export interface ControlMusica {
   ponerVolumen(nivel: number): Promise<void>;
 }
 
+/** Un grupo de acciones que el modelo puede pedir. Se combinan con `juntar` (sorteos.ts). */
 export interface Herramientas {
   definiciones: Herramienta[];
   /** Devuelve lo que se le cuenta al modelo sobre cómo fue. */
@@ -74,14 +76,11 @@ const DEFINICIONES: Herramienta[] = [
 export const avisoPausa = (cola: Cola) =>
   cola.pausada ? " Ojo: la música está en pausa y nada sonará hasta que digan «Kate, sigue». Díselo." : "";
 
-/**
- * Las acciones no se aplican al momento sino que se apuntan en `pendientes`,
- * para ejecutarlas cuando Kate termine de hablar: así su voz no pisa la canción.
- */
 /** Lo que cambia «súbele» o «bájale». La música entra a 20: con pasos más grandes, bajarla sería apagarla. */
 export const PASO_VOLUMEN = 10;
 const EN_LISTA = 20; // más no cabe bien en un mensaje; el resto se ve con /queue
 
+/** La lista que se escribe en el chat cuando preguntan qué hay en la cola. */
 export function escribirCola(actual: string | undefined, titulos: string[]): string {
   const corto = (t: string) => t.slice(0, 80);
   return [
@@ -91,6 +90,10 @@ export function escribirCola(actual: string | undefined, titulos: string[]): str
   ].join("\n");
 }
 
+/**
+ * Las acciones no se aplican al momento sino que se apuntan en `pendientes`,
+ * para ejecutarlas cuando Kate termine de hablar: así su voz no pisa la canción.
+ */
 export function herramientasMusica(
   control: ControlMusica,
   pendientes: (() => Promise<void>)[],

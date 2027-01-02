@@ -1,3 +1,4 @@
+// Variables de entorno del bot. Si falta algo obligatorio, no arranca. Las de la voz: src/voz/config.ts.
 import "dotenv/config";
 import { z } from "zod";
 

@@ -1,6 +1,24 @@
 # BotMusicaDiscord
 
-Bot de música para Discord en TypeScript (discord.js) con Lavalink v4. Reproduce YouTube y SoundCloud, y está preparado para añadir más fuentes ([docs/PROVIDERS.md](docs/PROVIDERS.md)). Plan y fases: [PLAN.md](PLAN.md).
+Bot de Discord en TypeScript que pone música y trae a **Kate**, una asistente a la que se le habla en el canal de voz y contesta hablando.
+
+## Qué hace
+- **Música** de YouTube, SoundCloud y Spotify, con cola, botones, radio y 19 comandos `/`. La cola sobrevive a los reinicios.
+- **Por voz:** pedir canciones por nombre, por un trozo de la letra, por género o según los gustos de quien está; parar, saltar y cambiar el volumen.
+- **Kate conversa**, saluda a quien llega y recuerda a la gente y lo que pasó en el grupo. Aprende de las calificaciones y de las reglas de su creador.
+- **Sorteos y equipos** entre quienes están en el canal.
+
+La música funciona sola. La voz es opcional y necesita [NodeLink](https://github.com/PerformanC/NodeLink) y claves de xAI y Fish Audio.
+
+## Documentación
+| Documento | Para qué |
+|---|---|
+| [docs/CODIGO.md](docs/CODIGO.md) | **Cómo está hecho por dentro** y dónde cambiar cada cosa |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Instalarlo en un servidor con Podman |
+| [docs/LOGS.md](docs/LOGS.md) | Ver los registros y el estado del servidor |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md) | Añadir otra fuente de música |
+| [docs/MAINTENANCE.md](docs/MAINTENANCE.md) | Pendientes y mantenimiento |
+| [PLAN.md](PLAN.md), [docs/PLAN-VOZ.md](docs/PLAN-VOZ.md) | Los planes originales, como historia |
 
 ## Requisitos
 - Node 22.13+ y Docker.
@@ -15,7 +33,7 @@ npm run deploy                # registra los slash commands
 npm run dev                   # bot en modo desarrollo
 ```
 
-Despliegue en un VPS con Podman: [docs/DEPLOY.md](docs/DEPLOY.md). Pendientes y mantenimiento: [docs/MAINTENANCE.md](docs/MAINTENANCE.md). Plan de voz: [docs/PLAN-VOZ.md](docs/PLAN-VOZ.md).
+Así arranca solo la música, con Lavalink. Para la voz hace falta NodeLink: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 Todo en Docker (bot + Lavalink):
 ```bash
@@ -24,7 +42,7 @@ docker compose up -d --build
 Los slash commands se registran una vez con `npm run deploy` (usa `DISCORD_GUILD_ID` para que aparezcan al instante en un servidor de pruebas).
 
 ## Comandos
-`/play` (con autocompletado y opción `fuente`), `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/loop`, `/shuffle`, `/seek`, `/remove`, `/ping`. El mensaje de "sonando ahora" incluye botones de pausa, saltar, loop y parar.
+`/play` (con autocompletado y opción `fuente`), `/unir` (Kate entra a conversar sin música), `/radio`, `/kate`, `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/loop`, `/shuffle`, `/seek`, `/remove`, `/ping`. El mensaje de "sonando ahora" incluye botones de pausa, saltar, loop y parar.
 
 **Sorteos y equipos** (entre quienes están en tu canal de voz): `/sorteo` elige a alguien y `/equipos tamano:2` arma un 2 contra 2 (sin `tamano`, dos equipos con todos). Por voz: «Kate, ¿quién empieza?», «Kate, haz equipos de tres», «Kate, sortea sin mí».
 

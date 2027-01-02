@@ -28,11 +28,13 @@ export function coincidencia(frase: string, letra: string): number {
   return mejor;
 }
 
+/** `comprobada`: su letra tiene la frase. Si no, es solo el mejor intento. */
 export interface Hallazgo {
   pista: Pista;
   comprobada: boolean;
 }
 
+/** La canción que tiene esa frase. `tituloProbable` es la corazonada del modelo. */
 export async function buscarPorLetra(control: ControlMusica, frase: string, tituloProbable?: string): Promise<Hallazgo> {
   const [porFrase, porTitulo] = await Promise.allSettled([
     control.candidatas(`${frase} letra`),

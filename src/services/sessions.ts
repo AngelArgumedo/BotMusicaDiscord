@@ -1,3 +1,4 @@
+// La cola guardada en disco, para seguir donde iba tras un reinicio.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { Client } from "discord.js";
@@ -21,6 +22,7 @@ interface Session {
   tracks: Track[];
 }
 
+/** Cómo está ahora mismo cada reproductor. */
 export function snapshot(client: Client): Session[] {
   const sessions: Session[] = [];
   for (const player of client.lavalink.players.values()) {

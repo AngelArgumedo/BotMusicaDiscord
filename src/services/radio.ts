@@ -22,6 +22,7 @@ export const radioActiva = (sala: string) => salas.tiene(sala);
 export const esDeRadio = (track: { requester?: unknown }, botId: string) =>
   (track.requester as { id?: string } | undefined)?.id === botId;
 
+/** Enciende o apaga la radio en un servidor. Sobrevive a los reinicios. */
 export async function ponerRadio(player: Player | undefined, sala: string, si: boolean, botId: string): Promise<void> {
   await salas.poner(sala, si);
   if (si || !player) return;
@@ -45,6 +46,7 @@ export interface Sonada {
   titulo: string;
 }
 
+/** Las primeras que sirven: ni mezclas largas, ni directos, ni lo que ya sonó. */
 export function elegir(candidatas: Track[], sonadas: Sonada[], cuantas = POR_TANDA): Track[] {
   const vistas = [...sonadas];
   const elegidas: Track[] = [];

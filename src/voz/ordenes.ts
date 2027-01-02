@@ -20,6 +20,7 @@ const ORDENES: [Orden, RegExp][] = [
   ["bajar", /^(bajale|baja(le)? ((a )?la musica|(el )?volumen)|menos volumen)$/],
 ];
 
+/** La orden que es esa frase (sin contar el nombre y las cortesías), o null si no es una. */
 export function ordenDirecta(texto: string): Orden | null {
   const limpio = texto
     .toLowerCase()

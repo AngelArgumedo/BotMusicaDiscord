@@ -49,6 +49,7 @@ export function interpretarSueno(crudo: string, personas: Map<string, string>): 
   };
 }
 
+/** Lo que lee el modelo para resumir. Las personas van como P1, P2…: dos pueden llamarse igual. */
 function material(memoria: Memoria, turnos: Pendiente[]) {
   const personas = new Map<string, string>(); // etiqueta o nombre, en minúsculas -> id de Discord
   const fichas: string[] = [];
@@ -72,6 +73,7 @@ function material(memoria: Memoria, turnos: Pendiente[]) {
 
 const durmiendo = new Set<string>();
 
+/** Resume lo pendiente de una sala. Si falla, los turnos siguen pendientes y se reintenta. */
 export async function dormir(cfg: VozConfig, memoria: Memoria, sala: string): Promise<void> {
   if (durmiendo.has(sala)) return;
   const turnos = memoria.pendientes(sala);

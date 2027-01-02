@@ -46,6 +46,7 @@ interface Propuesta {
   cancion: string;
 }
 
+/** Lo que se entienda de la propuesta del modelo; si viene rota, nada. */
 export function interpretarPropuestas(crudo: string): Propuesta[] {
   try {
     const datos: unknown = JSON.parse(crudo.slice(crudo.indexOf("["), crudo.lastIndexOf("]") + 1));
@@ -93,6 +94,7 @@ export interface Generos {
   pidio(que: string): void;
 }
 
+/** La herramienta `musica_de_genero`. */
 export function herramientasGeneros(g: Generos): Herramientas {
   return {
     definiciones: [DEFINICION],

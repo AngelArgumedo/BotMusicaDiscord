@@ -31,6 +31,7 @@ const DEFINICIONES: Herramienta[] = [
 const textos = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 const entero = (v: unknown) => (Number(v) >= 1 ? Math.floor(Number(v)) : undefined);
 
+/** Las herramientas `sortear` y `armar_equipos`. */
 export function herramientasSorteo(participantes: () => Promise<string[]>, escribir: (texto: string) => void): Herramientas {
   // El resultado se escribe en el chat: de oído es fácil perder quién quedó con quién.
   const contar = (texto: string) => (escribir(texto), `${texto}\nYa está escrito en el chat. Dilo en voz alta, tal cual y sin adornos largos.`);

@@ -6,6 +6,10 @@ import type { Logger } from "../log.js";
 const FRAME = { start: 1, stop: 2, data: 3 } as const;
 const MAX_BYTES = 20 * 48_000 * 4; // tope de memoria y de gasto
 
+/**
+ * Un frame binario de NodeLink: operación, formato, servidor, usuario, SSRC, 4
+ * bytes que no usamos y el audio. Los textos llevan delante su largo.
+ */
 export function parsearFrame(buf: Buffer) {
   let o = 0;
   const op = buf.readUInt8(o++);
@@ -18,6 +22,10 @@ export function parsearFrame(buf: Buffer) {
   return { op, userId, ssrc, payload: buf.subarray(o + 8) };
 }
 
+/**
+ * El oído en un servidor. Llama a `alTerminarFrase` con el audio de una persona
+ * cada vez que deja de hablar; quién dijo qué nunca se mezcla.
+ */
 export class Oido {
   private ws: WebSocket | null = null;
   private cerrado = false;

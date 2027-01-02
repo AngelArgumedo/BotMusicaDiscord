@@ -16,6 +16,7 @@ const hablado = (t: string) => t.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " "
 const linea = (v: Valoracion) =>
   `[${v.voto > 0 ? "BUENA" : "MALA"}${v.creador ? ", CREADOR" : ""}] Le dijeron: ${v.dicho}\nKate: ${hablado(v.respuesta)}${v.nota ? `\nNota: ${v.nota}` : ""}`;
 
+/** Rehace la guía con las calificaciones que cuentan (ver `valoracionesValidas`). */
 export async function aprenderEstilo(cfg: VozConfig, memoria: Memoria): Promise<void> {
   const version = memoria.cambiosValoracion;
   const validas = memoria.valoracionesValidas();

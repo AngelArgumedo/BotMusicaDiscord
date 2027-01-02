@@ -4,6 +4,7 @@ const RATE_ENTRADA = 48_000;
 export const RATE_STT = 16_000;
 const FACTOR = RATE_ENTRADA / RATE_STT;
 
+/** El audio de Discord, listo para transcribir. */
 export function pcm48kEstereoAWav16kMono(pcm: Buffer): Buffer {
   const BYTES_GRUPO = FACTOR * 4; // 3 muestras estéreo de 16 bits -> 1 mono
   const muestras = Math.floor(pcm.length / BYTES_GRUPO);
@@ -16,6 +17,7 @@ export function pcm48kEstereoAWav16kMono(pcm: Buffer): Buffer {
   return wav(datos, RATE_STT, 1);
 }
 
+/** Le pone cabecera WAV a un PCM de 16 bits. */
 export function wav(pcm: Buffer, rate: number, canales: number): Buffer {
   const h = Buffer.alloc(44);
   h.write("RIFF", 0);

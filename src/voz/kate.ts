@@ -45,6 +45,7 @@ export let voz: Voz | null = null;
 /** ¿El bot debe entrar al canal oyendo en este servidor? */
 export const escucha = (sala: string) => !!voz && !voz.apagada(sala);
 
+/** Arranca la voz: una Kate por servidor, que nace y muere con el reproductor. */
 export async function registrarVoz(client: Client): Promise<void> {
   const cfg = cargarVozConfig();
   const entorno: Entorno = { cfg, memoria: await Memoria.abrir(cfg.dataDir), persona: await cargarPersona(cfg.dataDir) };

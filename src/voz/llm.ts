@@ -1,6 +1,7 @@
 import type { VozConfig } from "./config.js";
 import { pedir, ServicioError } from "./servicios.js";
 
+// El modelo (Grok, de xAI). Su API sigue el formato de chat de OpenAI.
 const URL_LLM = "https://api.x.ai/v1/chat/completions";
 const FIN_ORACION = /[.!?…]$/;
 
@@ -9,6 +10,7 @@ export interface LlamadaHerramienta {
   type: "function";
   function: { name: string; arguments: string };
 }
+/** Una función que el modelo puede pedir. La descripción es lo que lee para decidir cuándo. */
 export interface Herramienta {
   type: "function";
   function: { name: string; description: string; parameters: object };
@@ -28,6 +30,7 @@ function peticion(cfg: VozConfig, mensajes: Mensaje[], stream: boolean, signal?:
   });
 }
 
+/** Una respuesta entera, sin herramientas: para resumir, elegir o extraer. */
 export async function completar(cfg: VozConfig, mensajes: Mensaje[], maxTokens?: number, temperature?: number): Promise<string> {
   const datos = (await (await peticion(cfg, mensajes, false, undefined, undefined, maxTokens, temperature)).json()) as {
     choices?: { message?: { content?: string } }[];

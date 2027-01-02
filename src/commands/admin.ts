@@ -5,6 +5,7 @@ import type { Command } from "./types.js";
 const alguien = (s: import("discord.js").SlashCommandSubcommandBuilder) =>
   s.addUserOption((o) => o.setName("persona").setDescription("De quién").setRequired(true));
 
+/** Reglas, memoria y calificaciones. Se comprueba la cuenta del creador en cada uso. */
 export const admin: Command = {
   data: new SlashCommandBuilder()
     .setName("admin")

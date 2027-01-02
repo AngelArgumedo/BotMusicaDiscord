@@ -17,6 +17,7 @@ Devuelves SOLO un array JSON de strings, sin explicación ni markdown. Si no hay
 Ejemplo: "Ana: mi gato se llama Pixel" -> ["Su gato se llama Pixel"]
 Ejemplo: "Luis: hoy perdí las llaves" -> []`;
 
+/** Lo que se entienda de la respuesta; si viene rota, nada. */
 export function interpretar(crudo: string): string[] {
   const inicio = crudo.indexOf("[");
   const fin = crudo.lastIndexOf("]");
@@ -32,6 +33,7 @@ export function interpretar(crudo: string): string[] {
   }
 }
 
+/** Los datos duraderos que alguien dijo de sí en una frase. */
 export async function extraerHechos(cfg: VozConfig, nombre: string, dicho: string): Promise<string[]> {
   if (dicho.split(/\s+/).length < 3) return []; // tan corto no trae un hecho
   const crudo = await completar(cfg, [

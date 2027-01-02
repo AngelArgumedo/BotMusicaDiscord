@@ -15,6 +15,7 @@ export interface Extras {
   recientes(): string[];
 }
 
+/** El `ControlMusica` de verdad, sobre la cola de lavalink-client. */
 export function controlDePlayer(
   player: Player,
   buscarPistas: (consulta: string, soloMusica?: boolean) => Promise<Track[]>,

@@ -8,6 +8,7 @@ import { limpiar } from "./texto.js";
 import { hablar } from "./tts.js";
 import { registro } from "../log.js";
 
+/** Quien le está hablando. */
 export interface Quien {
   sala: string; // id del servidor de Discord
   persona: string; // id del usuario
@@ -15,6 +16,7 @@ export interface Quien {
   creador?: boolean; // verificado por la cuenta de Discord, nunca por el nombre
 }
 
+/** Lo que va saliendo de un turno, en orden. */
 export type Evento =
   | { tipo: "usuario"; texto: string }
   | { tipo: "oracion"; n: number; texto: string; crudo: string }
@@ -22,6 +24,7 @@ export type Evento =
   | { tipo: "aviso"; n: number; texto: string }
   | { tipo: "fin"; cortado: boolean; ms: { stt: number; primerAudio: number; total: number } };
 
+/** Lo que comparten todos los turnos. */
 export interface Entorno {
   cfg: VozConfig;
   memoria: Memoria;
@@ -44,6 +47,7 @@ export function hace(ts: number, ahora = Date.now()): string {
 const arranque = (dicho: string) =>
   dicho.replace(/\[[^\]]*\]/g, " ").trim().split(/\s+/).slice(0, 4).join(" ");
 
+/** Las reglas que puso el creador con /admin, como mensaje para el modelo. */
 export function reglas(memoria: Memoria): Mensaje[] {
   const dictadas = memoria.reglas();
   return dictadas.length
@@ -51,6 +55,7 @@ export function reglas(memoria: Memoria): Mensaje[] {
     : [];
 }
 
+/** Todo lo que el modelo lee antes de contestar: personalidad, recuerdos, charla reciente y la petición. */
 export function conversacion(e: Entorno, quien: Quien, texto: string): Mensaje[] {
   // La personalidad va primero y no cambia: así se cachea. Lo variable, después.
   const mensajes: Mensaje[] = [{ role: "system", content: e.persona }, ...reglas(e.memoria)];

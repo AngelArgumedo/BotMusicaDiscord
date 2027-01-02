@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 export const PUERTO = Number(process.env.VOZ_HTTP_PORT ?? 8765);
 export const PREFIJO = `127.0.0.1:${PUERTO}/`;
 
+/** Guarda los mp3 en memoria mientras suenan; cada uno tiene una URL imposible de adivinar. */
 export class Altavoz {
   private readonly audios = new Map<string, Buffer>();
 

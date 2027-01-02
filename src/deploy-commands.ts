@@ -1,3 +1,4 @@
+// Registra los comandos `/` en Discord. Con DISCORD_GUILD_ID aparecen al instante en ese servidor.
 import { REST, Routes } from "discord.js";
 import { config } from "./config.js";
 import { commands } from "./commands/index.js";

@@ -1,3 +1,4 @@
+// Arranque del bot: Discord, servidor de audio, comandos y, si hay claves, la voz.
 import { Client, Events, GatewayIntentBits } from "discord.js";
 import { LavalinkManager, type LavalinkNodeOptions } from "lavalink-client";
 import { config } from "./config.js";

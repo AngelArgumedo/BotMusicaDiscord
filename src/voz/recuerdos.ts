@@ -28,6 +28,7 @@ export interface Busqueda {
   presentes(): Promise<Presente[]>;
 }
 
+/** La herramienta `buscar_recuerdos`. */
 export function herramientasRecuerdos(b: Busqueda): Herramientas {
   return {
     definiciones: [DEFINICION],

@@ -25,6 +25,7 @@ import { hablar } from "./tts.js";
 import { transcribir } from "./stt.js";
 import { turno, type Entorno, type Quien } from "./turno.js";
 
+/** Lo que Kate necesita del bot en un servidor. Lo arma kate.ts. */
 export interface Reproductor {
   api<T = unknown>(method: string, path: string, body?: unknown): Promise<T>;
   /** Ruta REST del reproductor del servidor. */
@@ -43,6 +44,7 @@ export interface Reproductor {
   log: Logger;
 }
 
+/** La parte de los eventos de NodeLink que aquí se mira. */
 export interface EventoNodeLink {
   type: string;
   mixId?: string;
@@ -72,6 +74,10 @@ interface Palabra {
   sinVoz(escrito: string): void;
 }
 
+/**
+ * Kate en un servidor. Atiende un turno a la vez: `frase` recibe lo que oye,
+ * `conLaPalabra` baja la música, habla y lo deja todo como estaba.
+ */
 export class Hablar {
   private cerrada = false;
   private ocupado = false;
@@ -99,6 +105,7 @@ export class Hablar {
     private readonly frases: Frases,
   ) {}
 
+  /** El reproductor se destruyó: soltar todo lo que esté esperando. */
   callar(): void {
     this.cerrada = true;
     this.corte?.abort();
@@ -148,12 +155,14 @@ export class Hablar {
     return this.retenido ? "nada" : this.r.estado();
   }
 
+  /** Deja que la cola vea el fin de canción que se le había ocultado. */
   private soltar(): void {
     const seguir = this.retenido;
     this.retenido = null;
     seguir?.();
   }
 
+  /** Lleva el volumen de la música a `a` sin que se note el salto. */
   private async rampar(a: number, ms = 350): Promise<void> {
     const mia = ++this.rampa;
     const desde = this.nivel ?? this.r.volumen();
@@ -165,6 +174,7 @@ export class Hablar {
     }
   }
 
+  /** Una frase del canal: transcribirla, ver si es para ella y atenderla. */
   async frase(quien: Quien, pcm: Buffer): Promise<void> {
     if (this.cerrada) return;
     pcm = pcm.subarray(0, MAX_SEGUNDOS * 48_000 * 4);
@@ -274,6 +284,7 @@ export class Hablar {
     }
   }
 
+  /** Contesta una petición, o hace una orden corta. */
   private async atender(quien: Quien, texto: string, orden: Exclude<Orden, "callar" | "parar"> | null): Promise<void> {
     await this.conLaPalabra(async ({ signal, decir, decirFija, sinVoz }) => {
       if (orden) {
@@ -448,6 +459,7 @@ export class Hablar {
     }
   }
 
+  /** La voz como pista principal: cuando no hay música sonando debajo. */
   private async sonarComoPista(encoded: string, position: number, queda: number): Promise<void> {
     try {
       const fin = this.esperar((avisar) => (this.alTerminarPista = avisar), queda ? queda + MARGEN_PISTA_MS : ESPERA_MAX_MS);
@@ -461,6 +473,7 @@ export class Hablar {
     }
   }
 
+  /** Espera a que llamen a `avisar`, o a que pasen `ms` por si el aviso se pierde. */
   private esperar(registrar: (avisar: () => void) => void, ms: number): Promise<void> {
     return new Promise((resolve) => {
       const tope = setTimeout(resolve, ms);

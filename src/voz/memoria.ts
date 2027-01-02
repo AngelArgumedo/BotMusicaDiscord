@@ -104,6 +104,7 @@ const contenido = (a: string, b: string) => {
   return comunes(x, y) / (Math.min(x.size, y.size) || 1) >= 0.8;
 };
 
+/** Único sitio que toca la base de datos. Los límites están arriba del archivo. */
 export class Memoria {
   /** Sube con cada olvido: lo que se estaba resumiendo en ese momento ya no vale. */
   olvidos = 0;
@@ -154,6 +155,7 @@ export class Memoria {
     }
   }
 
+  /** La charla reciente, de lo más viejo a lo más nuevo. */
   historial(sala: string, ahora = Date.now()): Turno[] {
     return this.filas<Turno>(
       "SELECT usuario, kate, ts FROM turnos WHERE sala = ? AND ts > ? ORDER BY ts DESC, id DESC LIMIT ?",
@@ -190,6 +192,7 @@ export class Memoria {
     return this.conId(persona);
   }
 
+  /** Guarda datos nuevos, sin los que ya sabía dichos de otra forma. */
   aprender(persona: string, nuevos: string[], ahora = Date.now()): void {
     const sabidos = this.hechos(persona);
     for (const hecho of nuevos) {
@@ -211,6 +214,7 @@ export class Memoria {
     ).map((f) => f.sala);
   }
 
+  /** Los turnos de una sala que faltan por resumir. */
   pendientes(sala: string, maximo = 40): Pendiente[] {
     return this.filas<Pendiente>(
       "SELECT id, persona, usuario, kate, ts FROM turnos WHERE sala = ? AND resumido = 0 ORDER BY id LIMIT ?",
@@ -299,6 +303,7 @@ export class Memoria {
     ).map((e) => e.resumen);
   }
 
+  /** Opinión sobre la última respuesta. false si ya pasó mucho rato. */
   calificar(o: { sala: string; autor: string; creador: boolean; voto: 1 | -1; nota?: string }, ts = Date.now()): boolean {
     const [ultima] = this.filas<{ persona: string; usuario: string; kate: string }>(
       "SELECT persona, usuario, kate FROM turnos WHERE sala = ? AND persona IS NOT NULL AND ts > ? ORDER BY ts DESC, id DESC LIMIT 1",
